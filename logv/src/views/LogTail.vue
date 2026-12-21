@@ -1,85 +1,82 @@
 <template>
-  <div>
-    <!-- 统一页面头部 -->
-    <div class="page-header mb-5">
-      <h2 class="page-header__title">
-        <span class="page-header__icon" style="background: linear-gradient(135deg, #6366f1, #4f46e5); box-shadow: 0 2px 8px rgba(99, 102, 241, 0.2);">
-          <el-icon :size="18"><VideoCamera /></el-icon>
+  <div class="tail-page">
+    <!-- 页头 -->
+    <div class="page-head">
+      <div class="ph-l">
+        <h2>实时日志追踪</h2>
+        <p class="desc">通过 SSE 流式接收实时日志输出，支持正则过滤与日志级别筛选</p>
+      </div>
+      <div class="page-tools">
+        <span class="pill" :class="streaming ? (paused ? 'p-amber' : 'p-green') : 'p-gray'">
+          <i class="d"></i>{{ streaming ? (paused ? '已暂停' : '运行中') : '已停止' }}
         </span>
-        实时日志追踪
-      </h2>
-      <p class="page-header__subtitle">通过 SSE 流式接收实时日志输出，支持正则过滤与日志级别筛选</p>
+      </div>
     </div>
-    <el-card shadow="never" class="!rounded-xl">
-      <el-form :model="form" label-position="top" class="grid-form">
-        <el-form-item label="客户端">
-          <el-select v-model="form.client" placeholder="选择客户端" style="width: 100%">
-            <el-option v-for="c in clients" :key="c.id" :label="`${c.ip}:${c.port}`" :value="c.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="日志项">
-          <el-select v-model="form.item" placeholder="选择日志项" style="width: 100%" :loading="itemsLoading">
-            <el-option v-for="it in items" :key="it.id" :label="it.itemName" :value="it.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="日期">
-          <el-date-picker v-model="form.date" type="date" value-format="YYYYMMDD" placeholder="选择日期" style="width: 100%" />
-        </el-form-item>
-      </el-form>
 
-      <el-form :model="form" label-position="top">
-        <el-form-item label="过滤关键词">
-          <el-input v-model="form.key" placeholder="留空则显示全部" clearable />
-        </el-form-item>
-      </el-form>
+    <!-- 筛选区 -->
+    <div class="filter-bar">
+      <div class="filter-main">
+        <el-form :model="form" label-position="top" class="grid-form">
+          <el-form-item label="客户端">
+            <el-select v-model="form.client" placeholder="选择客户端" style="width: 100%">
+              <el-option v-for="c in clients" :key="c.id" :label="`${c.ip}:${c.port}`" :value="c.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="日志项">
+            <el-select v-model="form.item" placeholder="选择日志项" style="width: 100%" :loading="itemsLoading">
+              <el-option v-for="it in items" :key="it.id" :label="it.itemName" :value="it.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="日期">
+            <el-date-picker v-model="form.date" type="date" value-format="YYYYMMDD" placeholder="选择日期" style="width: 100%" />
+          </el-form-item>
+        </el-form>
 
-      <div class="flex flex-wrap items-center gap-3 pb-3">
-        <el-checkbox v-model="form.regex">
-          <span class="text-sm">正则匹配</span>
-        </el-checkbox>
-        <el-select v-model="form.level" placeholder="不过滤级别" clearable style="width: 140px">
-          <el-option label="DEBUG" value="DEBUG" />
-          <el-option label="INFO" value="INFO" />
-          <el-option label="WARN" value="WARN" />
-          <el-option label="ERROR" value="ERROR" />
-          <el-option label="FATAL" value="FATAL" />
-        </el-select>
-        <div class="flex items-center gap-2">
-          <span class="text-sm text-gray-500">模板提取</span>
-          <el-switch v-model="form.extractTemplate" active-text="提取" inactive-text="完整" />
+        <el-form :model="form" label-position="top" class="keyword-form">
+          <el-form-item label="过滤关键词">
+            <el-input v-model="form.key" placeholder="留空则显示全部" clearable />
+          </el-form-item>
+        </el-form>
+
+        <div class="filter-row">
+          <el-checkbox v-model="form.regex">
+            <span>正则匹配</span>
+          </el-checkbox>
+          <el-select v-model="form.level" placeholder="不过滤级别" clearable style="width: 140px">
+            <el-option label="DEBUG" value="DEBUG" />
+            <el-option label="INFO" value="INFO" />
+            <el-option label="WARN" value="WARN" />
+            <el-option label="ERROR" value="ERROR" />
+            <el-option label="FATAL" value="FATAL" />
+          </el-select>
+          <span class="switch-field">模板提取
+            <el-switch v-model="form.extractTemplate" active-text="提取" inactive-text="完整" />
+          </span>
         </div>
       </div>
 
-      <div class="flex items-center gap-3">
-        <el-button type="primary" :icon="VideoPlay" :disabled="!canStart" @click="startTail">
-          开始追踪
-        </el-button>
-        <el-button :icon="VideoPause" :disabled="!streaming" @click="stopTail">
-          停止追踪
-        </el-button>
-        <el-button :icon="Delete" @click="clearLog">清空</el-button>
-        <el-button :icon="paused ? Check : VideoPause" :disabled="!streaming" @click="togglePause">
-          {{ paused ? '恢复' : '暂停接收' }}
-        </el-button>
+      <div class="sp">
+        <el-button :icon="VideoPause" :disabled="!streaming" @click="stopTail">停止追踪</el-button>
+        <el-button type="primary" :icon="VideoPlay" :disabled="!canStart" @click="startTail">开始追踪</el-button>
       </div>
-    </el-card>
+    </div>
 
-    <el-card shadow="never" class="mt-4">
+    <!-- 实时日志流 -->
+    <el-card shadow="never" class="stream-card">
       <template #header>
-        <div class="flex justify-between items-center">
-          <span>实时日志流</span>
-          <div class="flex items-center gap-2">
-            <el-tag :type="streaming ? 'success' : 'info'" size="small">
-              {{ streaming ? (paused ? '已暂停' : '追踪中') : '已停止' }}
-            </el-tag>
-            <span class="text-gray-400 text-sm">显示行数: {{ displayLines.length }} / 总计 {{ totalCount }}</span>
-            <el-tag v-if="rateLimitedCount > 0" type="warning" size="small" class="ml-2">
-              速率限制丢弃: {{ rateLimitedCount }} 行
-            </el-tag>
+        <div class="card-h">
+          <h3>实时日志流</h3>
+          <span class="hint">显示 {{ displayLines.length }} / 总计 {{ totalCount }} 行</span>
+          <span v-if="rateLimitedCount > 0" class="pill p-amber"><i class="d"></i>速率限制丢弃 {{ rateLimitedCount }} 行</span>
+          <div class="r">
+            <el-button :icon="paused ? Check : VideoPause" size="small" :disabled="!streaming" @click="togglePause">
+              {{ paused ? '恢复' : '暂停接收' }}
+            </el-button>
+            <el-button :icon="Delete" size="small" @click="clearLog">清空</el-button>
           </div>
         </div>
       </template>
-      <div class="log-viewer bg-gray-900 rounded p-3 h-[500px] overflow-hidden font-mono text-sm">
+      <div class="log-viewer">
         <!-- V2.4-08 虚拟滚动：改用 DynamicScroller 支持可变行高。
              原因：日志开启 pre-wrap 后行高不再固定，固定的 item-size
              会导致滚动位置错乱与白屏。DynamicScroller 会实测每行高度。 -->
@@ -98,16 +95,21 @@
             :size-dependencies="[item.content, isMultiNode]"
           >
           <div
-            class="log-line hover:bg-gray-800 group relative"
+            class="log-line group"
             :class="getLineClass(item)"
           >
-            <span class="text-gray-500 mr-2 select-none">{{ sortedIndexStart + index + 1 }}</span>
+            <span class="log-index">{{ sortedIndexStart + index + 1 }}</span>
             <template v-if="isMultiNode">
-              <span class="text-blue-400 mr-1 text-xs font-mono">{{ item.ip }}:{{ item.port }}</span>
-              <span v-if="item.rateLimited" class="text-yellow-400 mr-1 text-xs">[限速丢弃 {{ item.droppedCount }}]</span>
-              <span v-else-if="item.template && form.extractTemplate" class="text-purple-300 mr-1 text-xs">{{ item.template }}</span>
+              <span class="log-node">{{ item.ip }}:{{ item.port }}</span>
+              <span v-if="item.rateLimited" class="log-warn">[限速丢弃 {{ item.droppedCount }}]</span>
+              <span v-else-if="item.template && form.extractTemplate" class="log-tpl">{{ item.template }}</span>
             </template>
-            <span class="log-content">{{ item.rateLimited ? item.content : (item.content || item) }}</span>
+            <span class="log-content">
+              <template v-for="(seg, si) in splitHighlight(item.rateLimited ? item.content : (item.content || item))" :key="si">
+                <mark v-if="seg.hit">{{ seg.text }}</mark>
+                <template v-else>{{ seg.text }}</template>
+              </template>
+            </span>
             <el-button
               :icon="CopyDocument"
               size="small"
@@ -117,8 +119,8 @@
           </div>
           </DynamicScrollerItem>
         </DynamicScroller>
-        <div v-if="displayLines.length === 0" class="text-gray-500 text-center py-8">
-          点击"开始追踪"查看实时日志
+        <div v-if="displayLines.length === 0" class="empty">
+          点击<span class="act" @click="startTail">开始追踪</span>查看实时日志
         </div>
       </div>
     </el-card>
@@ -137,6 +139,9 @@ import { createSSE } from '@/api/sse'
 
 // 环形缓冲区最大容量
 const RING_BUFFER_SIZE = 2000
+
+// route 必须在 setup 中获取，不能在 onMounted 内调用 useRoute()
+const route = useRoute()
 
 const clients = ref([])
 const items = ref([])
@@ -338,19 +343,51 @@ function clearLog() {
 function getLineClass(line) {
   if (!line) return ''
   const text = typeof line === 'object' ? (line.content || '') : String(line)
-  if (line.rateLimited) return 'text-yellow-500 italic'
+  if (line.rateLimited) return 'lv-warn italic'
   const upper = text.toUpperCase()
-  if (upper.includes('FATAL')) return 'text-red-400 font-bold'
-  if (upper.includes('ERROR')) return 'text-red-400 font-semibold'
-  if (upper.includes('WARN')) return 'text-yellow-400'
-  if (upper.includes('DEBUG')) return 'text-gray-500'
-  if (upper.includes('INFO')) return 'text-green-400'
-  return 'text-gray-200'
+  if (upper.includes('FATAL')) return 'lv-error font-bold'
+  if (upper.includes('ERROR')) return 'lv-error'
+  if (upper.includes('WARN')) return 'lv-warn'
+  if (upper.includes('DEBUG')) return 'lv-debug'
+  if (upper.includes('INFO')) return 'lv-info'
+  return 'lv-muted'
+}
+
+// escapeRegExp 转义正则元字符，用于普通关键字模式。
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// splitHighlight 按关键字把日志文本切成 { text, hit } 片段，命中段用 <mark> 高亮。
+// regex 模式交由用户自负责任（非法正则自动降级为普通匹配）。
+function splitHighlight(text) {
+  const raw = text === null || text === undefined ? '' : String(text)
+  const kw = (form.key || '').trim()
+  if (!kw) return [{ text: raw, hit: false }]
+  let re
+  try {
+    re = new RegExp(form.regex ? kw : escapeRegExp(kw), 'gi')
+  } catch {
+    re = new RegExp(escapeRegExp(kw), 'gi')
+  }
+  const parts = []
+  let last = 0
+  for (const m of raw.matchAll(re)) {
+    const idx = m.index
+    if (idx > last) parts.push({ text: raw.slice(last, idx), hit: false })
+    parts.push({ text: m[0], hit: true })
+    last = idx + m[0].length
+  }
+  if (last < raw.length) parts.push({ text: raw.slice(last), hit: false })
+  return parts.length ? parts : [{ text: raw, hit: false }]
 }
 
 async function handleCopy(line) {
+  // DynamicScroller 的元素可能是对象（多节点模式）或字符串（单节点模式）
+  const text = typeof line === 'string' ? line : (line?.content || '')
+  if (!text) return
   try {
-    await navigator.clipboard.writeText(line)
+    await navigator.clipboard.writeText(text)
     ElMessage.success('已复制')
   } catch {
     ElMessage.error('复制失败')
@@ -363,8 +400,8 @@ onMounted(() => {
 })
 
 async function applyRouteQuery() {
-  // 从 URL query 预填表单（由检索页"定位到 Tail"联动传入）
-  const query = useRoute().query
+  // 从 URL query 预填表单（由检索页“定位到 Tail”联动传入）
+  const query = route.query
   if (!query) return
   if (query.client) {
     form.client = Number(query.client)
@@ -383,32 +420,87 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* 横向铺满表单 */
-.grid-form {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0 20px;
-}
-.grid-form :deep(.el-form-item__label) {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary, #6b7280);
-  padding-bottom: 4px;
-}
-@media (max-width: 768px) {
-  .grid-form {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 虚拟滚动日志流 */
-.log-viewer {
+/* ===== 筛选区 ===== */
+.filter-bar { align-items: flex-start; }
+.filter-main {
+  flex: 1 1 620px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+.filter-main :deep(.el-form) { margin-bottom: 0; }
+.filter-main :deep(.el-form-item) { margin-bottom: 0; }
+.filter-main :deep(.el-form-item__label) {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding-bottom: 4px;
+}
+.grid-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 20px;
+}
+.keyword-form { margin: 0; }
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.filter-row :deep(.el-checkbox__label) {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.switch-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+@media (max-width: 768px) {
+  .grid-form { grid-template-columns: 1fr; }
+}
+
+/* ===== 卡头 ===== */
+.card-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.card-h h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.1px;
+  color: var(--ink);
+}
+.card-h .hint { font-size: 12px; color: var(--faint); }
+.card-h .r {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ===== 日志流 ===== */
+.log-viewer {
+  position: relative;
+  height: 500px;
+  overflow: hidden;
+  padding: 8px;
+  background: var(--panel-soft);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: 12.5px;
 }
 .log-scroller {
   flex: 1;
-  height: 500px;
+  height: 100%;
 }
 .log-line {
   display: flex;
@@ -421,20 +513,67 @@ onUnmounted(() => {
   word-break: break-all;
   line-height: 1.5;
   font-size: 12px;
+  border-radius: 4px;
   overflow: hidden;
+  transition: background var(--transition-fast);
 }
-.log-content {
-  display: inline;
+.log-line:hover { background: var(--brand-50); }
+/* 级别配色统一走设计令牌 */
+.log-line.lv-error { color: var(--danger); font-weight: 600; }
+.log-line.lv-warn { color: var(--warn); }
+.log-line.lv-info { color: var(--ok); }
+.log-line.lv-debug { color: var(--faint); }
+.log-line.lv-muted { color: var(--ink-3); }
+.log-index {
+  margin-right: 8px;
+  color: var(--faint);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.log-node {
+  margin-right: 4px;
+  color: var(--blue);
+  font-size: 11.5px;
+}
+.log-warn {
+  margin-right: 4px;
+  color: var(--warn);
+  font-size: 11.5px;
+}
+.log-tpl {
+  margin-right: 4px;
+  color: var(--violet);
+  font-size: 11.5px;
+}
+.log-content { display: inline; }
+.log-content mark {
+  background: var(--brand-100);
+  color: var(--brand-700);
+  border-radius: 2px;
+  padding: 0 1px;
 }
 .copy-hover-btn {
-  background-color: #37373d;
+  background-color: var(--bg-card-muted);
   border: none;
-  color: #d4d4d4;
+  color: var(--muted);
   width: 24px;
   height: 24px;
 }
 .copy-hover-btn:hover {
-  background-color: #4a4a50 !important;
-  color: #fff !important;
+  background-color: var(--brand-50) !important;
+  color: var(--brand-600) !important;
+}
+
+/* ===== 空态 ===== */
+.empty {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.empty .act {
+  color: var(--brand-600);
+  font-weight: 550;
+  cursor: pointer;
 }
 </style>

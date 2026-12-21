@@ -40,4 +40,6 @@ EXPOSE 2020
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1:2020/health || exit 1
 
-ENTRYPOINT ["/app/ydsz-trace-logc", "-s", "${YDSZ_LOGS_SERVER:-127.0.0.1:2021}"]
+# 注意：环境变量名必须为 YDSZ_LOG_SERVER（与 compose/K8s 注入保持一致）。
+# 历史 bug：此处曾误写为 YDSZ_LOGS_SERVER，导致容器内默认回落到 127.0.0.1:2021 而注册失败。
+ENTRYPOINT ["/app/ydsz-trace-logc", "-s", "${YDSZ_LOG_SERVER:-127.0.0.1:2021}"]

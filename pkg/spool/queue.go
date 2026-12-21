@@ -314,7 +314,11 @@ func (q *Queue) Peek() ([]byte, error) {
 func (q *Queue) Commit() error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	return q.commitLocked()
+}
 
+// commitLocked 是 Commit 的加锁版本（调用方需持有 q.mu）。
+func (q *Queue) commitLocked() error {
 	if q.closed {
 		return ErrClosed
 	}
@@ -331,6 +335,111 @@ func (q *Queue) Commit() error {
 	q.head = HeaderSize
 	q.tail = HeaderSize
 	q.weight = 0
+	return nil
+}
+
+// Compact 重写队列文件，仅保留未消费记录，回收已消费空间。
+//
+// 背景：Dequeue 只推进读指针，Commit 仅在全部消费时重置文件；
+// 部分消费场景下 head 与 tail 之间的已消费区域不会释放，
+// 长时间运行会导致 spool 文件单调膨胀（磁盘打满风险）。
+//
+// 实现：把 [head,tail) 的记录搬到同目录临时文件后原子 rename。
+// 任意一步失败都会恢复原读指针并清理临时文件，不丢数据。
+func (q *Queue) Compact() error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed {
+		return ErrClosed
+	}
+	if q.head >= q.tail {
+		return q.commitLocked()
+	}
+
+	origHead := q.head
+	remaining := make([][]byte, 0, q.weight)
+	for q.head < q.tail {
+		lenBuf := make([]byte, LengthBytes)
+		if _, err := q.file.ReadAt(lenBuf, q.head); err != nil {
+			q.head = origHead
+			return fmt.Errorf("spool: compact 读取长度字段失败: %w", err)
+		}
+		length := binary.BigEndian.Uint64(lenBuf)
+		if length > MaxPayloadSize {
+			q.head = origHead
+			return fmt.Errorf("spool: compact 记录长度非法 (%d)", length)
+		}
+		payload := make([]byte, length)
+		if length > 0 {
+			if _, err := q.file.ReadAt(payload, q.head+LengthBytes); err != nil {
+				q.head = origHead
+				return fmt.Errorf("spool: compact 读取负载失败: %w", err)
+			}
+		}
+		remaining = append(remaining, payload)
+		q.head += LengthBytes + int64(length)
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(q.path), "spool-compact-*.tmp")
+	if err != nil {
+		q.head = origHead
+		return fmt.Errorf("spool: compact 创建临时文件失败: %w", err)
+	}
+		tmpName := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		q.head = origHead
+	}
+
+	header := make([]byte, HeaderSize)
+	copy(header[0:4], Magic)
+	binary.BigEndian.PutUint32(header[4:8], FormatVersion)
+	binary.BigEndian.PutUint32(header[8:12], 0)
+	if _, err := tmp.Write(header); err != nil {
+		cleanup()
+		return fmt.Errorf("spool: compact 写入头部失败: %w", err)
+	}
+
+	var written int64
+	for _, payload := range remaining {
+		lenBuf := make([]byte, LengthBytes)
+		binary.BigEndian.PutUint64(lenBuf, uint64(len(payload)))
+		if _, err := tmp.Write(lenBuf); err != nil {
+			cleanup()
+			return fmt.Errorf("spool: compact 写入长度失败: %w", err)
+		}
+		if _, err := tmp.Write(payload); err != nil {
+			cleanup()
+			return fmt.Errorf("spool: compact 写入负载失败: %w", err)
+		}
+		written += LengthBytes + int64(len(payload))
+	}
+	if err := tmp.Sync(); err != nil {
+		cleanup()
+		return fmt.Errorf("spool: compact 落盘失败: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		q.head = origHead
+		return fmt.Errorf("spool: compact 关闭临时文件失败: %w", err)
+	}
+	if err := os.Rename(tmpName, q.path); err != nil {
+		_ = os.Remove(tmpName)
+		q.head = origHead
+		return fmt.Errorf("spool: compact 原子替换失败: %w", err)
+	}
+
+	newFile, err := os.OpenFile(q.path, os.O_RDWR, 0)
+	if err != nil {
+		q.head = origHead
+		return fmt.Errorf("spool: compact 重新打开队列文件失败: %w", err)
+	}
+	_ = q.file.Close()
+	q.file = newFile
+	q.head = HeaderSize
+	q.tail = HeaderSize + written
+	q.weight = len(remaining)
 	return nil
 }
 

@@ -1,19 +1,21 @@
 <template>
   <nav
-    class="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200 md:hidden"
+    class="mn"
     :style="{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }"
   >
-    <ul class="flex justify-around items-center h-14">
-      <li v-for="tab in tabs" :key="tab.path" class="flex-1">
+    <ul class="mn-list">
+      <li v-for="tab in tabs" :key="tab.path" class="mn-item">
         <router-link
           :to="tab.path"
-          class="flex flex-col items-center justify-center gap-0.5 h-full text-gray-500 text-xs hover:text-brand-600 transition-colors"
-          active-class="!text-brand-600 font-medium"
+          class="mn-link"
+          active-class="mn-link--active"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <component :is="tab.icon" />
-          </svg>
-          <span>{{ tab.label }}</span>
+          <span class="mn-ico">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <component :is="tab.icon" />
+            </svg>
+          </span>
+          <span class="mn-label">{{ tab.label }}</span>
         </router-link>
       </li>
     </ul>
@@ -72,3 +74,79 @@ const tabs = [
   },
 ]
 </script>
+
+<style scoped>
+.mn {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+}
+@media (min-width: 768px) {
+  .mn {
+    display: none;
+  }
+}
+.mn-list {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mn-item {
+  flex: 1;
+  min-width: 0;
+}
+.mn-link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.mn-link:hover {
+  color: var(--ink-2);
+}
+.mn-link--active {
+  color: var(--brand-600);
+  background: var(--brand-50);
+  font-weight: 600;
+}
+.mn-link--active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--brand-500);
+}
+.mn-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mn-ico svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+.mn-label {
+  line-height: 1;
+}
+</style>

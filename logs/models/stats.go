@@ -120,6 +120,15 @@ func TopPatterns(itemID int64, timeRange string, n int) ([]PatternStat, error) {
 		Sample       string `db:"sample"`
 		LastTime     string `db:"last_time"`
 	}
+	// itemID <= 0 表示不限日志项（全局统计），避免传入 0 时查不到任何行。
+	where := " WHERE time_bucket >= ?"
+	args := []interface{}{bucketStart}
+	if itemID > 0 {
+		where = " WHERE item_id = ? AND time_bucket >= ?"
+		args = []interface{}{itemID, bucketStart}
+	}
+	args = append(args, n)
+
 	var rows []row
 	err := DB.Select(&rows,
 		`SELECT template_hash, SUM(count) AS total_count,
@@ -127,12 +136,11 @@ func TopPatterns(itemID int64, timeRange string, n int) ([]PatternStat, error) {
 		         WHERE p2.template_hash = p1.template_hash
 		         ORDER BY first_time ASC LIMIT 1) AS sample,
 		        MAX(last_time) AS last_time
-		 FROM t_pattern_stat p1
-		 WHERE item_id = ? AND time_bucket >= ?
+		 FROM t_pattern_stat p1`+where+`
 		 GROUP BY template_hash
 		 ORDER BY total_count DESC
 		 LIMIT ?`,
-		itemID, bucketStart, n)
+		args...)
 	if err != nil {
 		log.Printf("[stats] TopPatterns 失败: %v", err)
 		return nil, err

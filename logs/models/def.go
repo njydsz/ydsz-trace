@@ -4,6 +4,7 @@
 package models
 
 import (
+	"database/sql"
 	"fmt"
 	"log"
 
@@ -426,9 +427,11 @@ CREATE TABLE IF NOT EXISTS t_log_segment (
     warn_count   INTEGER DEFAULT 0,         -- 段内 WARN 行数
     first_ts     TEXT,                      -- 段内首行时间戳
     last_ts      TEXT,                      -- 段内末行时间戳
-    compressed   BLOB,                      -- zstd 压缩后的列式数据
+    compressed   BLOB,                      -- gzip 压缩后的列式数据（见 storage.Compress）
     created_time TEXT DEFAULT (datetime('now','localtime')),
-    UNIQUE(item_id, client_id, seg_date, seg_hour)
+    -- 必须包含 template_id：写入按 (template_hash, hour) 分桶，
+    -- 缺 template_id 会导致同小时不同模板互相覆盖。
+    UNIQUE(item_id, client_id, seg_date, seg_hour, template_id)
 );
 CREATE INDEX IF NOT EXISTS idx_segment_lookup ON t_log_segment(item_id, client_id, seg_date);
 CREATE INDEX IF NOT EXISTS idx_segment_template ON t_log_segment(template_id);
@@ -556,6 +559,11 @@ func InitDB(conf *SQLiteConfig) error {
 		log.Printf("check/add new columns: %v", err)
 	}
 
+	// V2.1 段存储唯一键迁移：旧库唯一键缺 template_id，会导致同小时跨模板互相覆盖。
+	if err := tryMigrateSegmentUniqueKey(db); err != nil {
+		log.Printf("migrate t_log_segment unique key: %v", err)
+	}
+
 	DB = db
 	log.Printf("SQLite 数据库初始化完成: %s", conf.FilePath)
 	return nil
@@ -585,13 +593,19 @@ func tryMigrateAddColumns(db *sqlx.DB) error {
 		{"quota_used", "INTEGER", "DEFAULT 0", "t_model_capability"},
 		{"quota_reset_at", "TEXT", "DEFAULT ''", "t_model_capability"},
 		{"quota_alert_threshold", "INTEGER", "DEFAULT 80", "t_model_capability"},
+		// V2.1 会话消息结构化元数据（前端展示恢复用）
+		{"meta", "TEXT", "DEFAULT '{}'", "t_conversation_msg"},
 	}
 	for _, col := range columns {
 		_, err := db.Exec(fmt.Sprintf(
 			"ALTER TABLE %s ADD COLUMN %s %s %s;",
 			col.table, col.name, col.sqlType, col.def,
 		))
-		if err != nil && !contains(err.Error(), "duplicate column") {
+		// 忽略两类可重入错误：
+		//   - duplicate column：列已存在（重复执行）
+		//   - no such table：该表由独立 DDL 创建（如 t_conversation_msg），
+		//     本次初始化尚未建表时跳过，待建表后由其自身的 ensure 逻辑补齐。
+		if err != nil && !contains(err.Error(), "duplicate column") && !contains(err.Error(), "no such table") {
 			return fmt.Errorf("add column %s.%s: %w", col.table, col.name, err)
 		}
 	}
@@ -605,6 +619,85 @@ func TryMigrateAddColumns() error {
 		return fmt.Errorf("DB 未初始化")
 	}
 	return tryMigrateAddColumns(DB)
+}
+
+// tryMigrateSegmentUniqueKey 将旧版 t_log_segment 的唯一键从
+// (item_id, client_id, seg_date, seg_hour) 升级为包含 template_id。
+//
+// 背景：写入按 (template_hash, hour) 分桶（见 pipeline.writeSegment），
+// 旧唯一键会使同小时不同模板的段互相覆盖，造成统计与原文静默丢失。
+//
+// SQLite 不支持直接修改唯一约束，采用「建新表 → 拷贝 → 删旧 → 改名」并在事务内完成，
+// 失败时整体回滚，不会留下半成品表。已符合新结构的库直接跳过（幂等）。
+func tryMigrateSegmentUniqueKey(db *sqlx.DB) error {
+	var ddl string
+	err := db.Get(&ddl, "SELECT sql FROM sqlite_master WHERE type='table' AND name='t_log_segment'")
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		return fmt.Errorf("query t_log_segment ddl: %w", err)
+	}
+	// 已是新结构（含 template_id 的唯一键）则无需迁移。
+	if contains(ddl, "seg_hour, template_id)") {
+		return nil
+	}
+
+	log.Printf("[migration] 检测到 t_log_segment 旧唯一键，开始升级（增加 template_id）")
+
+	tx, err := db.Beginx()
+	if err != nil {
+		return fmt.Errorf("begin segment migration: %w", err)
+	}
+
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS t_log_segment_v2 (
+			id           INTEGER PRIMARY KEY AUTOINCREMENT,
+			item_id      INTEGER NOT NULL,
+			client_id    INTEGER NOT NULL,
+			seg_date     TEXT    NOT NULL,
+			seg_hour     TEXT    NOT NULL,
+			template_id  TEXT    DEFAULT '',
+			line_count   INTEGER DEFAULT 0,
+			error_count  INTEGER DEFAULT 0,
+			warn_count   INTEGER DEFAULT 0,
+			first_ts     TEXT,
+			last_ts      TEXT,
+			compressed   BLOB,
+			created_time TEXT DEFAULT (datetime('now','localtime')),
+			UNIQUE(item_id, client_id, seg_date, seg_hour, template_id)
+		)`,
+		`INSERT INTO t_log_segment_v2
+			(item_id, client_id, seg_date, seg_hour, template_id,
+			 line_count, error_count, warn_count, first_ts, last_ts, compressed, created_time)
+		 SELECT item_id, client_id, seg_date, seg_hour, IFNULL(template_id, ''),
+			 line_count, error_count, warn_count, first_ts, last_ts, compressed, created_time
+		 FROM t_log_segment`,
+		`DROP TABLE t_log_segment`,
+		`ALTER TABLE t_log_segment_v2 RENAME TO t_log_segment`,
+		`CREATE INDEX IF NOT EXISTS idx_segment_lookup ON t_log_segment(item_id, client_id, seg_date)`,
+		`CREATE INDEX IF NOT EXISTS idx_segment_template ON t_log_segment(template_id)`,
+	}
+
+	for _, stmt := range stmts {
+		if _, err := tx.Exec(stmt); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("segment migration exec failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("segment migration commit failed: %w", err)
+	}
+	return nil
+}
+
+// TryMigrateSegmentUniqueKey 导出版：供 migration 控制器重入调用（幂等）。
+func TryMigrateSegmentUniqueKey() error {
+	if DB == nil {
+		return fmt.Errorf("DB 未初始化")
+	}
+	return tryMigrateSegmentUniqueKey(DB)
 }
 
 // DBFilePath 返回当前数据库文件路径。

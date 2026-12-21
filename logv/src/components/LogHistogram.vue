@@ -1,11 +1,11 @@
 <template>
   <div class="log-histogram">
-    <div class="flex items-center justify-between mb-2">
-      <span class="text-sm text-gray-600">时间分布直方图（共 {{ totalCount }} 条）</span>
-      <div class="flex items-center gap-3">
+    <div class="hist-head">
+      <span class="sec-t">时间分布直方图（共 {{ totalCount }} 条）</span>
+      <div class="hist-tools">
         <span
           v-if="brushRange"
-          class="text-xs text-blue-600"
+          class="brush-tip"
         >
           已选择: {{ brushRange.start }} ~ {{ brushRange.end }}
         </span>
@@ -46,7 +46,7 @@
         :y1="grid.y"
         :x2="width - padding.right"
         :y2="grid.y"
-        stroke="#ebeef5"
+        class="grid-line"
         stroke-dasharray="3,3"
       />
       <!-- Y 轴刻度 -->
@@ -56,28 +56,43 @@
         :x="padding.left - 5"
         :y="tick.y + 4"
         text-anchor="end"
+        class="axis-text"
         font-size="10"
-        fill="#909399"
       >
         {{ tick.label }}
       </text>
 
       <!-- 堆叠柱 -->
-      <g v-for="(bar, idx) in bars" :key="idx">
+      <g v-for="(bar, idx) in bars" :key="idx" class="bar-g">
         <rect
           v-for="seg in bar.segments"
           :key="seg.level"
+          :class="'seg-' + seg.level"
           :x="bar.x"
           :y="seg.y"
           :width="barWidth"
           :height="seg.height"
           :fill="seg.color"
           :opacity="0.85"
-          stroke="#fff"
           stroke-width="0.5"
+        />
+        <foreignObject
+          :x="bar.x"
+          :y="padding.top"
+          :width="bar.width"
+          :height="barAreaHeight"
+          class="tip-zone"
         >
-          <title>{{ seg.level }}: {{ seg.count }} 条 ({{ bar.timeLabel }})</title>
-        </rect>
+          <div class="hist-tip">
+            <div class="tt">{{ bar.timeLabel }}</div>
+            <div v-for="seg in bar.segments" :key="seg.level" class="tr">
+              <span class="tdot" :class="'lg-' + seg.level" />
+              <span class="tl">{{ seg.level }}</span>
+              <b class="tv">{{ seg.count }}</b>
+            </div>
+            <div v-if="!bar.segments.length" class="tr">无数据</div>
+          </div>
+        </foreignObject>
       </g>
 
       <!-- X 轴刻度 -->
@@ -87,8 +102,8 @@
         :x="padding.left + tick.pos * barAreaWidth"
         :y="height - padding.bottom + 16"
         text-anchor="middle"
+        class="axis-text"
         font-size="10"
-        fill="#909399"
       >
         {{ tick.label }}
       </text>
@@ -101,6 +116,7 @@
         :y="padding.top"
         :width="(brushStartX - padding.left)"
         :height="barAreaHeight"
+        class="brush-mask"
         fill="rgba(64,158,255,0.08)"
       />
       <!-- 右侧遮罩 -->
@@ -111,6 +127,7 @@
         :x2="width - padding.right"
         :width="width - padding.right - brushEndX"
         :height="barAreaHeight"
+        class="brush-mask"
         fill="rgba(64,158,255,0.08)"
       />
       <!-- 刷选区间 -->
@@ -120,8 +137,8 @@
         :y="padding.top"
         :width="Math.abs(brushEndX - brushStartX)"
         :height="barAreaHeight"
+        class="brush-range"
         fill="rgba(64,158,255,0.2)"
-        stroke="#409EFF"
         stroke-width="1"
       />
       <!-- 刷选边界线 -->
@@ -131,7 +148,7 @@
         :y1="padding.top"
         :x2="brushStartX"
         :y2="height - padding.bottom"
-        stroke="#409EFF"
+        class="brush-line"
         stroke-width="1.5"
         stroke-dasharray="4,2"
       />
@@ -141,20 +158,20 @@
         :y1="padding.top"
         :x2="brushEndX"
         :y2="height - padding.bottom"
-        stroke="#409EFF"
+        class="brush-line"
         stroke-width="1.5"
         stroke-dasharray="4,2"
       />
     </svg>
 
     <!-- 图例 -->
-    <div class="flex gap-4 mt-2 flex-wrap">
+    <div class="hist-legend">
       <span
         v-for="level in levelColors"
         :key="level.name"
-        class="flex items-center gap-1 text-xs text-gray-600"
+        class="legend-item"
       >
-        <span :style="{ width: '12px', height: '12px', background: level.color, display: 'inline-block', borderRadius: '2px' }" />
+        <span class="legend-dot" :class="'lg-' + level.name" />
         {{ level.name }} ({{ levelCounts[level.name] || 0 }})
       </span>
     </div>
@@ -515,11 +532,115 @@ watch(() => props.rows, () => {
 .log-histogram {
   position: relative;
   padding: 12px;
-  background: #fafafa;
-  border-radius: 6px;
-  border: 1px solid #ebeef5;
+  background: var(--panel-soft);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
 }
-svg {
-  display: block;
+.hist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
 }
+.hist-head .sec-t { margin-bottom: 0; }
+.hist-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.brush-tip {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--brand-600);
+}
+svg { display: block; }
+.grid-line { stroke: var(--line); stroke-dasharray: 3, 3; }
+.axis-text {
+  fill: var(--faint);
+  font-size: 10.5px;
+  font-family: var(--mono);
+}
+.bar-g { cursor: crosshair; }
+/* 柱形统一使用品牌色阶：峰值/严重级别更深 */
+.seg-DEBUG { fill: var(--brand-200); stroke: var(--bg-card); }
+.seg-INFO { fill: var(--brand-300); stroke: var(--bg-card); }
+.seg-WARN { fill: var(--brand-400); stroke: var(--bg-card); }
+.seg-ERROR { fill: var(--brand-500); stroke: var(--bg-card); }
+.seg-FATAL { fill: var(--brand-600); stroke: var(--bg-card); }
+.brush-mask { fill: var(--brand-50); }
+.brush-range { fill: var(--brand-100); stroke: var(--brand-500); stroke-width: 1; }
+.brush-line { stroke: var(--brand-500); stroke-width: 1.5; stroke-dasharray: 4, 2; }
+
+/* 悬浮白卡提示 */
+.tip-zone { position: relative; overflow: visible; pointer-events: auto; }
+.hist-tip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 92px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-pop);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--transition-fast);
+  pointer-events: none;
+  z-index: 5;
+}
+.bar-g:hover .hist-tip { opacity: 1; visibility: visible; }
+.hist-tip .tt {
+  margin-bottom: 3px;
+  font-weight: 650;
+  font-family: var(--mono);
+}
+.hist-tip .tr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+.hist-tip .tdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.hist-tip .tl { min-width: 40px; }
+.hist-tip .tv {
+  margin-left: auto;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 图例 */
+.hist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.lg-DEBUG { background: var(--brand-200) !important; }
+.lg-INFO { background: var(--brand-300) !important; }
+.lg-WARN { background: var(--brand-400) !important; }
+.lg-ERROR { background: var(--brand-500) !important; }
+.lg-FATAL { background: var(--brand-600) !important; }
 </style>

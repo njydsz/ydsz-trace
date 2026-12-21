@@ -1,46 +1,43 @@
 <template>
   <div class="clients-page">
-    <!-- 统一页面头部 -->
-    <div class="page-header mb-5">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="page-header__title">
-            <span class="page-header__icon" style="background: linear-gradient(135deg, var(--brand-500), var(--brand-700)); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2);">
-              <el-icon :size="18"><Cpu /></el-icon>
-            </span>
-            日志节点配置
-          </h2>
-          <p class="page-header__subtitle">管理所有已注册的日志采集节点</p>
-        </div>
-        <el-button type="primary" :icon="Plus" size="default" @click="openAdd" class="action-btn">
-          新增节点
-        </el-button>
+    <!-- 页头 -->
+    <div class="page-head">
+      <div class="ph-l">
+        <h2>日志节点配置</h2>
+        <p class="desc">管理所有已注册的日志采集节点</p>
+      </div>
+      <div class="page-tools">
+        <el-button type="primary" :icon="Plus" @click="openAdd">新增节点</el-button>
       </div>
     </div>
 
-    <!-- 内容卡片 -->
-    <el-card shadow="never" class="!rounded-xl">
-      <!-- 搜索框 -->
-      <div class="toolbar flex items-center gap-3 mb-4">
-        <el-input
-          v-model="searchText"
-          placeholder="搜索名称、IP、端口、来源..."
-          :debounce="200"
-          clearable
-          :prefix-icon="Search"
-          class="search-input"
-          style="max-width: 320px"
-        />
-        <transition name="fade">
-          <div v-if="selectedRows.length > 0" class="batch-actions flex items-center gap-2 pl-3 border-l" style="border-color: var(--border-light)">
-            <span class="text-sm text-muted">已选 <strong class="text-primary">{{ selectedRows.length }}</strong> 项</span>
-            <el-button type="success" size="small" :icon="Check" @click="handleBatchEnable">启用</el-button>
-            <el-button type="warning" size="small" :icon="Close" @click="handleBatchDisable">禁用</el-button>
-            <el-button type="danger" size="small" :icon="Delete" @click="handleBatchDelete">删除</el-button>
-          </div>
-        </transition>
+    <!-- 筛选条 -->
+    <div class="filter-bar">
+      <el-input
+        v-model="searchText"
+        placeholder="搜索名称、IP、端口、来源..."
+        :debounce="200"
+        clearable
+        :prefix-icon="Search"
+        class="search-input"
+      />
+      <div class="sp">
+        <button class="t-act g" @click="searchText = ''">重置</button>
       </div>
+    </div>
 
+    <!-- 批量操作 -->
+    <transition name="fade">
+      <div v-if="selectedRows.length > 0" class="batch">
+        <span class="batch-text">已选 <strong>{{ selectedRows.length }}</strong> 项</span>
+        <el-button type="success" size="small" :icon="Check" @click="handleBatchEnable">启用</el-button>
+        <el-button type="warning" size="small" :icon="Close" @click="handleBatchDisable">禁用</el-button>
+        <el-button type="danger" size="small" :icon="Delete" @click="handleBatchDelete">删除</el-button>
+      </div>
+    </transition>
+
+    <!-- 主表 -->
+    <el-card shadow="never" class="table-card">
       <el-skeleton :rows="6" animated v-if="loading && list.length === 0" />
       <el-table
         v-if="!(loading && list.length === 0)"
@@ -51,49 +48,53 @@
         :row-class-name="rowClassName"
         @selection-change="handleSelectionChange"
         ref="tableRef"
-        class="clients-table"
       >
         <el-table-column type="selection" width="48" />
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="id" label="ID" width="70" align="right" class-name="num" />
+        <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
         <el-table-column prop="ip" label="IP 地址" width="140">
           <template #default="{ row }">
             <code class="ip-code">{{ row.ip }}</code>
           </template>
         </el-table-column>
-        <el-table-column prop="port" label="端口" width="80" align="center" />
-        <el-table-column prop="source" label="来源" width="100" show-overflow-tooltip />
-        <el-table-column label="密钥" width="120">
+        <el-table-column prop="port" label="端口" width="90" align="right" class-name="num" />
+        <el-table-column prop="source" label="来源" width="110" show-overflow-tooltip />
+        <el-table-column label="密钥" width="130">
           <template #default="{ row }">
             <span v-if="row.vkey" class="vkey-mask">{{ maskSecret(row.vkey) }}</span>
-            <span v-else class="text-muted text-xs">未设置</span>
+            <span v-else class="cell-muted">未设置</span>
           </template>
         </el-table-column>
-        <el-table-column prop="info" label="备注" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="info" label="备注" min-width="130" show-overflow-tooltip />
         <el-table-column label="在线" width="90" align="center">
           <template #default="{ row }">
-            <span class="status-dot" :class="row.online === '1' ? 'status-dot--online' : 'status-dot--offline'" />
+            <span class="status-dot" :class="row.online === '1' ? 'status-dot--on' : 'status-dot--off'" />
             <span class="status-text">{{ row.online === '1' ? '在线' : '离线' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90" align="center">
+        <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <span class="status-badge" :class="row.status === '1' ? 'status-badge--active' : 'status-badge--inactive'">
+            <el-tag :type="row.status === '1' ? 'success' : 'info'" size="small">
               {{ row.status === '1' ? '启用' : '禁用' }}
-            </span>
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="createdTime" label="创建时间" width="170" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-            <el-button link size="small" :icon="Switch" @click="toggleStatus(row)">{{ row.status === '1' ? '禁用' : '启用' }}</el-button>
-            <el-button link type="danger" size="small" :icon="Delete" @click="remove(row)">删除</el-button>
+            <div class="t-acts">
+              <button class="t-act" @click="openEdit(row)"><el-icon class="t-ico"><Edit /></el-icon>编辑</button>
+              <button class="t-act g" @click="toggleStatus(row)"><el-icon class="t-ico"><Switch /></el-icon>{{ row.status === '1' ? '禁用' : '启用' }}</button>
+              <button class="t-act red" @click="remove(row)">删除</button>
+            </div>
           </template>
         </el-table-column>
+        <template #empty>
+          <div class="empty">暂无节点，<span class="act" @click="openAdd">新增节点</span></div>
+        </template>
       </el-table>
 
-      <div class="flex justify-end mt-4">
+      <div class="page-bar">
         <el-pagination
           v-model:current-page="page"
           v-model:page-size="limit"
@@ -107,9 +108,10 @@
       </div>
     </el-card>
 
-    <!-- 新增/编辑 dialog -->
+    <!-- 新增/编辑 -->
     <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑节点' : '新增节点'" width="500px">
       <el-form :model="form" label-width="90px">
+        <div class="sec-t">基本信息</div>
         <el-form-item label="IP" required>
           <el-input v-model="form.ip" placeholder="客户端 IP 地址" />
         </el-form-item>
@@ -122,7 +124,8 @@
         <el-form-item label="备注">
           <el-input v-model="form.info" placeholder="备注信息（可选）" />
         </el-form-item>
-        <el-form-item label="状态">
+        <div class="sec-t">状态</div>
+        <el-form-item label="启用">
           <el-switch
             v-model="statusOn"
             active-value="1"
@@ -355,44 +358,54 @@ function rowClassName({ row }) {
 </script>
 
 <style scoped>
-/* 全局搜索定位高亮（V2.1-07） */
-:deep(.row-highlighted) > td {
-  background-color: var(--el-color-primary-light-9) !important;
-  transition: background-color 0.4s ease;
+.search-input {
+  width: 320px;
+  max-width: 100%;
 }
 
-/* ===== 操作按钮 ===== */
-.action-btn {
-  font-weight: 500 !important;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2);
+.batch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--brand-50);
+  border: 1px solid var(--brand-100);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  animation: slideIn 0.2s ease;
+}
+.batch-text {
+  color: var(--ink-2);
+}
+.batch-text strong {
+  color: var(--brand-600);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ===== 工具栏 ===== */
-.toolbar {
-  flex-wrap: wrap;
+.t-ico {
+  margin-right: 3px;
+  vertical-align: -2px;
 }
 
-/* ===== 表格增强 ===== */
-.clients-table :deep(.el-table__header th) {
-  font-size: 12.5px !important;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
 .ip-code {
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
   color: var(--brand-700);
   background: var(--brand-50);
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
 }
 .vkey-mask {
-  font-family: monospace;
-  color: var(--text-muted);
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--faint);
+}
+.cell-muted {
+  color: var(--faint);
+  font-size: var(--fs-xs);
 }
 
-/* ===== 状态指示 ===== */
 .status-dot {
   display: inline-block;
   width: 7px;
@@ -401,46 +414,36 @@ function rowClassName({ row }) {
   margin-right: 5px;
   vertical-align: middle;
 }
-.status-dot--online {
-  background: var(--success);
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
+.status-dot--on {
+  background: var(--ok);
+  box-shadow: 0 0 0 2px var(--ok-bg);
 }
-.status-dot--offline {
-  background: var(--neutral-400);
+.status-dot--off {
+  background: var(--gray-300);
 }
 .status-text {
-  font-size: 12.5px;
-  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
   vertical-align: middle;
 }
 
-.status-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: var(--radius-full);
-  line-height: 18px;
-}
-.status-badge--active {
-  background: var(--success-light);
-  color: #059669;
-}
-.status-badge--inactive {
-  background: var(--danger-light);
-  color: #dc2626;
+.page-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 
-/* 批量操作 */
-.batch-actions {
-  animation: slideIn 0.2s ease;
+/* 全局搜索定位高亮（V2.1-07） */
+:deep(.row-highlighted) > td {
+  background-color: var(--brand-50) !important;
+  transition: background-color 0.4s ease;
 }
+
 @keyframes slideIn {
   from { opacity: 0; transform: translateX(-8px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
-/* 过渡 */
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.15s ease;

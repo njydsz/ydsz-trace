@@ -1,9 +1,9 @@
 <template>
-  <div class="trace-waterfall">
+  <div class="wf">
     <!-- 加载中 -->
-    <div v-if="loading" class="flex justify-center py-8">
-      <el-icon class="animate-spin text-2xl text-primary-500"><Loading /></el-icon>
-      <span class="ml-2 text-gray-500">正在检索瀑布数据...</span>
+    <div v-if="loading" class="wf-tip-wrap">
+      <el-icon class="wf-spin"><Loading /></el-icon>
+      <span class="wf-tip">正在检索瀑布数据...</span>
     </div>
 
     <!-- 错误提示 -->
@@ -27,13 +27,11 @@
     <!-- 瀑布视图内容 -->
     <div v-if="!loading && spans.length > 0">
       <!-- 概要信息 -->
-      <div class="flex flex-wrap gap-4 mb-4 text-sm text-gray-600">
-        <el-tag size="small">格式: {{ waterfallData.traceFormat || 'unknown' }}</el-tag>
-        <el-tag size="small" type="primary">节点: {{ waterfallData.totalNodes || 0 }}</el-tag>
-        <el-tag size="small" type="info">Spans: {{ spans.length }}</el-tag>
-        <el-tag v-if="waterfallData.errorCount > 0" size="small" type="danger">
-          错误: {{ waterfallData.errorCount }}
-        </el-tag>
+      <div class="wf-summary">
+        <span class="pill p-gray">格式 · {{ waterfallData.traceFormat || 'unknown' }}</span>
+        <span class="pill p-brand">节点 · {{ waterfallData.totalNodes || 0 }}</span>
+        <span class="pill p-gray">Spans · {{ spans.length }}</span>
+        <span v-if="waterfallData.errorCount > 0" class="pill p-red">错误 · {{ waterfallData.errorCount }}</span>
       </div>
 
       <!-- 首个错误提示 -->
@@ -46,89 +44,93 @@
         <template #title>
           首个错误: [{{ waterfallData.firstError.level }}] {{ waterfallData.firstError.node }}
         </template>
-        <div class="text-xs text-gray-600 font-mono mt-1 break-all">
-          {{ waterfallData.firstError.content }}
-        </div>
+        <div class="wf-err mono">{{ waterfallData.firstError.content }}</div>
       </el-alert>
 
       <!-- 概要统计卡片 -->
-      <div v-if="waterfallData.durationMs > 0 || waterfallData.longestGapMs > 0" class="flex flex-wrap gap-3 mb-4">
-        <div v-if="waterfallData.durationMs > 0" class="stat-card">
-          <span class="text-xs text-muted">总耗时</span>
-          <span class="text-sm font-semibold text-primary">{{ formatDuration(waterfallData.durationMs) }}</span>
+      <div v-if="waterfallData.durationMs > 0 || waterfallData.longestGapMs > 0" class="wf-stats">
+        <div v-if="waterfallData.durationMs > 0" class="wf-stat">
+          <span class="wf-stat-l">总耗时</span>
+          <span class="wf-stat-v mono">{{ formatDuration(waterfallData.durationMs) }}</span>
         </div>
-        <div v-if="waterfallData.longestGapMs > 0" class="stat-card border-orange-200 bg-orange-50">
-          <span class="text-xs text-orange-600">最长 span</span>
-          <span class="text-sm font-semibold text-orange-600">{{ formatDuration(waterfallData.longestGapMs) }}</span>
+        <div v-if="waterfallData.longestGapMs > 0" class="wf-stat wf-stat--warn">
+          <span class="wf-stat-l">最长 span</span>
+          <span class="wf-stat-v mono">{{ formatDuration(waterfallData.longestGapMs) }}</span>
         </div>
       </div>
 
-      <!-- 瀑布图 -->
-      <div class="waterfall-chart mb-4 overflow-x-auto">
-        <!-- 小屏适配（V2.4-07）：外层容器负责横向滚动，内层保持瀑布图所需宽度。
-             避免 375px 屏出现页面级横向滚动条（滚动被限制在本组件内）。 -->
+      <!-- 瀑布图：外层容器负责横向滚动，内层保持瀑布图所需宽度（勿动该结构） -->
+      <div class="wf-chart overflow-x-auto">
         <div class="w-full overflow-x-auto">
           <div class="w-[800px] max-w-none">
-          <!-- 时间轴标签 -->
-          <div class="flex items-center h-6 relative border-b border-gray-200 ml-[140px]">
-            <span v-for="tick in timeTicks" :key="tick.label"
-                  class="absolute text-xs text-gray-400 -translate-x-1/2"
-                  :style="{ left: tick.position + '%' }">
-              {{ tick.label }}
-            </span>
-          </div>
-
-          <!-- 节点行 -->
-          <div v-for="(nodeRow, rowIdx) in nodeRows" :key="nodeRow.nodeIdx"
-               class="flex items-start border-b border-gray-100 hover:bg-gray-50">
-            <!-- 节点名单元格 -->
-            <div class="w-[140px] flex-shrink-0 px-2 py-2 text-xs text-gray-600 font-mono border-r border-gray-200">
-              <div class="truncate" :title="nodes[rowIdx]">{{ nodes[rowIdx] }}</div>
+            <!-- 时间轴标签 -->
+            <div class="wf-axis">
+              <span
+                v-for="tick in timeTicks"
+                :key="tick.label"
+                class="wf-tick"
+                :style="{ left: tick.position + '%' }"
+              >
+                {{ tick.label }}
+              </span>
             </div>
 
-            <!-- 时间线区域 -->
-            <div class="flex-1 relative h-[36px]">
-              <div
-                v-for="span in nodeRow.spans"
-                :key="span._key"
-                class="absolute h-[20px] top-[8px] rounded cursor-pointer transition-all duration-200 hover:scale-y-125"
-                :class="getSpanClass(span, span._key)"
-                :style="getSpanStyle(span)"
-                :title="`[${span.level}] ${span.timestamp}\n${span.content}`"
-                @click="handleSpanClick(span)"
-              >
-                <span v-if="getSpanWidth(span) > 40" class="px-1 text-white text-[10px] truncate block leading-[20px]">
-                  {{ span.level }}
-                </span>
+            <!-- 节点行 -->
+            <div
+              v-for="(nodeRow, rowIdx) in nodeRows"
+              :key="nodeRow.nodeIdx"
+              class="wf-row"
+            >
+              <!-- 节点名单元格 -->
+              <div class="wf-node" :title="nodes[rowIdx]">{{ nodes[rowIdx] }}</div>
+
+              <!-- 时间线区域 -->
+              <div class="wf-lane">
+                <div
+                  v-for="span in nodeRow.spans"
+                  :key="span._key"
+                  class="wf-span"
+                  :class="getSpanClass(span, span._key)"
+                  :style="getSpanStyle(span)"
+                  :title="`[${span.level}] ${span.timestamp}\n${span.content}`"
+                  @click="handleSpanClick(span)"
+                >
+                  <span v-if="getSpanWidth(span) > 40" class="wf-span-lv">
+                    {{ span.level }}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
           </div>
         </div>
       </div>
 
       <!-- Span 列表 -->
-      <el-table :data="spansWithIndex" stripe size="small" max-height="400" :row-class-name="getRowClassName">
+      <el-table :data="spansWithIndex" stripe border size="small" max-height="400" class="wf-table" :row-class-name="getRowClassName">
         <el-table-column type="index" label="#" width="55">
           <template #default="{ $index }">
-            <span :class="{ 'animate-pulse font-bold text-red-500': spansWithIndex[$index].isFirstError }">
+            <span :class="{ 'animate-pulse font-bold wf-err': spansWithIndex[$index].isFirstError }">
               {{ $index + 1 }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column prop="timestamp" label="时间戳" width="200" show-overflow-tooltip />
+        <el-table-column prop="timestamp" label="时间戳" width="200" show-overflow-tooltip>
+          <template #default="{ row }"><span class="mono">{{ row.timestamp }}</span></template>
+        </el-table-column>
         <el-table-column prop="level" label="级别" width="80">
           <template #default="{ row }">
             <el-tag size="small" :type="getLevelTagType(row.level)">{{ row.level || '-' }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="node" label="节点" width="160" show-overflow-tooltip />
-        <el-table-column prop="service" label="服务" width="120" show-overflow-tooltip />
+        <el-table-column prop="service" label="服务" width="130" show-overflow-tooltip>
+          <template #default="{ row }"><span class="wf-svc">{{ row.service }}</span></template>
+        </el-table-column>
         <el-table-column prop="thread" label="线程" width="120" show-overflow-tooltip />
         <el-table-column prop="content" label="摘要" min-width="300" show-overflow-tooltip />
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="100" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="handleSpanClick(row)">上下文</el-button>
+            <button class="t-act" @click="handleSpanClick(row)">上下文</button>
           </template>
         </el-table-column>
       </el-table>
@@ -136,19 +138,19 @@
 
     <!-- 日志上下文对话框 -->
     <el-dialog v-model="contextDialogVisible" :title="`日志上下文 — ${contextSpan?.node || ''}`" width="70%">
-      <div v-if="contextLoading" class="flex justify-center py-4">
-        <el-icon class="animate-spin text-2xl text-primary-500"><Loading /></el-icon>
-        <span class="ml-2 text-gray-500">加载中...</span>
+      <div v-if="contextLoading" class="wf-tip-wrap">
+        <el-icon class="wf-spin"><Loading /></el-icon>
+        <span class="wf-tip">加载中...</span>
       </div>
-      <div v-else-if="contextLines.length > 0" class="bg-gray-900 rounded p-3 max-h-[400px] overflow-y-auto font-mono text-xs">
+      <div v-else-if="contextLines.length > 0" class="wf-log">
         <div
           v-for="(line, idx) in contextLines"
           :key="idx"
           class="log-line"
           :class="getContextLineClass(line, idx)"
         >
-          <span class="text-gray-500 mr-2 select-none">{{ idx + 1 }}</span>
-          <span>{{ line }}</span>
+          <span class="ln">{{ idx + 1 }}</span>
+          <span class="lc">{{ line }}</span>
         </div>
       </div>
       <el-empty v-else description="未找到上下文日志，可能是本地未缓存该节点的日志文件" />
@@ -254,13 +256,13 @@ function getSpanClass(span, spanIdx) {
     classes.push('longest-span')
   }
   if (span.isError) {
-    classes.push('bg-red-500 ring-2 ring-red-300 ring-offset-1')
+    classes.push('wf-lv-error')
   } else {
     switch (span.level) {
-      case 'WARN': classes.push('bg-yellow-500'); break
-      case 'INFO': classes.push('bg-blue-500'); break
-      case 'DEBUG': classes.push('bg-gray-400'); break
-      default: classes.push('bg-indigo-400')
+      case 'WARN': classes.push('wf-lv-warn'); break
+      case 'INFO': classes.push('wf-lv-info'); break
+      case 'DEBUG': classes.push('wf-lv-debug'); break
+      default: classes.push('wf-lv-default')
     }
   }
   return classes.join(' ')
@@ -322,11 +324,11 @@ function getRowClassName({ row }) {
 function getContextLineClass(line, idx) {
   const total = contextLines.value.length
   const refIdx = Math.floor(total / 2)
-  if (idx === refIdx) return 'bg-yellow-900/30 text-yellow-200'
+  if (idx === refIdx) return 'wf-row-ref'
   const upper = line.toUpperCase()
-  if (upper.includes('ERROR') || upper.includes('FATAL')) return 'text-red-400'
-  if (upper.includes('WARN')) return 'text-yellow-400'
-  return 'text-gray-300'
+  if (upper.includes('ERROR') || upper.includes('FATAL')) return 'lv-error'
+  if (upper.includes('WARN')) return 'lv-warn'
+  return 'lv-muted'
 }
 
 // handleSpanClick 点击 span 后调用日志上下文接口，弹出对话框展示前后日志。
@@ -396,36 +398,200 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.trace-waterfall {
+.wf {
   min-height: 200px;
 }
 
-.waterfall-chart {
-  position: relative;
+/* ===== 提示 ===== */
+.wf-tip-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 0;
+}
+.wf-spin {
+  font-size: 20px;
+  color: var(--brand-500);
+}
+.wf-tip {
+  font-size: var(--fs-base);
+  color: var(--muted);
 }
 
-/* 最长耗时 span：橙色描边高亮 */
-.longest-span {
-  outline: 2px solid #f97316;
+/* ===== 概要 ===== */
+.wf-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.wf-err {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  word-break: break-all;
+}
+.wf-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.wf-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.wf-stat-l {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.wf-stat-v {
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--brand-600);
+}
+.wf-stat--warn {
+  background: var(--warn-bg);
+  border-color: var(--brand-200);
+}
+.wf-stat--warn .wf-stat-l,
+.wf-stat--warn .wf-stat-v {
+  color: var(--warn);
+}
+
+/* ===== 瀑布画布 ===== */
+.wf-chart {
+  position: relative;
+  margin-bottom: 14px;
+}
+.wf-axis {
+  position: relative;
+  height: 24px;
+  margin-left: 140px;
+  border-bottom: 1px solid var(--line);
+}
+.wf-tick {
+  position: absolute;
+  top: 5px;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  white-space: nowrap;
+}
+.wf-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line-2);
+  transition: background var(--transition-fast);
+}
+.wf-row:hover {
+  background: var(--brand-50);
+}
+.wf-node {
+  width: 140px;
+  flex: none;
+  padding: 9px 12px;
+  border-right: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-lane {
+  position: relative;
+  flex: 1;
+  height: 36px;
+  background-image: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 10%);
+}
+.wf-span {
+  position: absolute;
+  top: 8px;
+  height: 20px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: transform var(--transition-fast);
+}
+.wf-span:hover {
+  transform: scaleY(1.25);
+}
+.wf-span-lv {
+  display: block;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--panel);
+  font-size: 10px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 最长耗时 span 高亮 */
+.wf-span.longest-span {
+  outline: 2px solid var(--warn);
   outline-offset: 1px;
   z-index: 5;
 }
-
-/* 概要统计卡片 */
-.stat-card {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-  background: #f9fafb;
-}
-
-/* 表格最长行高亮 :deep 穿透 scoped */
 :deep(.longest-row) {
-  --el-table-tr-bg-color: #fff7ed;
+  --el-table-tr-bg-color: var(--warn-bg);
 }
 :deep(.longest-row td) {
-  background-color: #fff7ed !important;
+  background-color: var(--warn-bg) !important;
+}
+
+/* ===== 列表补充 ===== */
+.wf-svc {
+  color: var(--ink-2);
+}
+.wf-table .wf-err {
+  color: var(--danger);
+}
+
+/* ===== 上下文日志 ===== */
+.wf-log {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--ink);
+  border-radius: var(--radius-sm);
+}
+.log-line {
+  display: flex;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--gray-300);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.log-line .ln {
+  flex: none;
+  color: var(--gray-500);
+  user-select: none;
+}
+.wf-log .log-line.wf-row-ref {
+  background-color: var(--warn-bg);
+  color: var(--warn);
+}
+.wf-log .log-line.lv-error {
+  color: var(--danger);
+}
+.wf-log .log-line.lv-warn {
+  color: var(--warn);
+}
+.wf-log .log-line.lv-debug {
+  color: var(--gray-500);
+}
+.wf-log .log-line.lv-muted {
+  color: var(--gray-300);
 }
 </style>

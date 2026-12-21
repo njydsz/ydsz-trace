@@ -11,6 +11,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -95,6 +96,8 @@ type MCPServer struct {
 	baseURL string
 	// tools 已注册工具列表。
 	tools []MCPTool
+	// token 访问令牌（YDSZ_MCP_TOKEN），用于 HTTP 模式鉴权与后端中继鉴权。
+	token string
 }
 
 // NewMCPServer 创建 MCP 服务器实例。
@@ -115,7 +118,29 @@ func NewMCPServer(baseURL string) *MCPServer {
 		},
 		baseURL: strings.TrimRight(baseURL, "/"),
 		tools:   []MCPTool{},
+		token:   os.Getenv("YDSZ_MCP_TOKEN"),
 	}
+}
+
+// authorizeHTTP 校验 HTTP 传输请求的调用凭证。
+//
+// 支持 X-MCP-Token 头或 Authorization: Bearer <token>；常量时间比较防时序攻击。
+// 未配置 YDSZ_MCP_TOKEN 时（仅允许显式 YDSZ_MCP_ALLOW_INSECURE=1 的场景）放行。
+func (s *MCPServer) authorizeHTTP(r *http.Request) bool {
+	if s.token == "" {
+		return true
+	}
+	provided := r.Header.Get("X-MCP-Token")
+	if provided == "" {
+		authz := r.Header.Get("Authorization")
+		if strings.HasPrefix(authz, "Bearer ") {
+			provided = strings.TrimPrefix(authz, "Bearer ")
+		}
+	}
+	if provided == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(provided), []byte(s.token)) == 1
 }
 
 // RegisterTools 注册工具集到服务器。
@@ -216,6 +241,15 @@ func runStdioMode(server *MCPServer) {
 //   - GET  /mcp/tools     列出工具
 //   - GET  /health        健康检查
 func runHTTPMode(server *MCPServer, port string) {
+	// 安全默认：HTTP 暴露必须配置令牌；仅在本地调试时可显式关闭。
+	if server.token == "" && os.Getenv("YDSZ_MCP_ALLOW_INSECURE") != "1" {
+		log.Fatalf("[mcp] 拒绝启动：HTTP 模式需要设置 YDSZ_MCP_TOKEN（与 logs 服务端一致）；\n" +
+			"如确需无鉴权本地调试，请显式设置 YDSZ_MCP_ALLOW_INSECURE=1")
+	}
+	if server.token == "" {
+		log.Printf("[mcp] 警告：未配置 YDSZ_MCP_TOKEN，HTTP 接口处于无鉴权状态（仅限可信本地环境）")
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", server.handleHTTPRPC)
 	mux.HandleFunc("/mcp/tools", server.handleHTTPTools)
@@ -251,6 +285,14 @@ func runHTTPMode(server *MCPServer, port string) {
 // handleHTTPRPC HTTP 模式下的 JSON-RPC 2.0 端点。
 func (s *MCPServer) handleHTTPRPC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if !s.authorizeHTTP(r) {
+		w.WriteHeader(http.StatusUnauthorized)
+		encodeJSON(w, MCPResponse{
+			JSONRPC: "2.0",
+			Error:   &MCPError{Code: CodeInvalidParams, Message: "unauthorized: invalid or missing MCP token"},
+		})
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeRPCError(w, nil, CodeInvalidParams, "only POST is supported")
 		return
@@ -269,19 +311,24 @@ func (s *MCPServer) handleHTTPRPC(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := handleMCPRequest(r.Context(), s, req)
-	_ = json.NewEncoder(w).Encode(resp)
+	encodeJSON(w, resp)
 }
 
 // handleHTTPTools HTTP 模式下的工具列表端点。
 func (s *MCPServer) handleHTTPTools(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{"tools": s.ListTools()})
+	if !s.authorizeHTTP(r) {
+		w.WriteHeader(http.StatusUnauthorized)
+		encodeJSON(w, map[string]interface{}{"error": "unauthorized"})
+		return
+	}
+	encodeJSON(w, map[string]interface{}{"tools": s.ListTools()})
 }
 
 // handleHealth 健康检查端点。
 func handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+	encodeJSON(w, map[string]interface{}{
 		"status": "ok",
 		"name":   MCPServerName,
 		"v":      MCPServerVersion,
@@ -290,11 +337,26 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 
 // writeRPCError 写入 JSON-RPC 错误响应。
 func writeRPCError(w http.ResponseWriter, id interface{}, code int, msg string) {
-	_ = json.NewEncoder(w).Encode(MCPResponse{
+	encodeJSON(w, MCPResponse{
 		JSONRPC: "2.0",
 		ID:      id,
 		Error:   &MCPError{Code: code, Message: msg},
 	})
+}
+
+// encodeJSON 写 HTTP JSON 响应；失败仅记录日志（连接可能已断开，无法补救）。
+// 避免使用 `_ =` 忽略错误（项目规约）。
+func encodeJSON(w http.ResponseWriter, v interface{}) {
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("[mcp] 写入 HTTP 响应失败: %v", err)
+	}
+}
+
+// encodeStdio 写 stdio JSON-RPC 响应；失败仅记录日志。
+func encodeStdio(enc *json.Encoder, v interface{}) {
+	if err := enc.Encode(v); err != nil {
+		log.Printf("[mcp] 写入 stdio 响应失败: %v", err)
+	}
 }
 
 // serveStdio 从 stdin 读取 MCP JSON-RPC 请求，处理后将结果写入 stdout。
@@ -317,7 +379,7 @@ func serveStdio(ctx context.Context, server *MCPServer) error {
 			if err == io.EOF {
 				return nil
 			}
-			_ = encoder.Encode(MCPResponse{
+			encodeStdio(encoder, MCPResponse{
 				JSONRPC: "2.0",
 				Error:   &MCPError{Code: CodeParseError, Message: "Parse error: " + err.Error()},
 			})
@@ -330,7 +392,7 @@ func serveStdio(ctx context.Context, server *MCPServer) error {
 
 		var req MCPRequest
 		if err := json.Unmarshal(line, &req); err != nil {
-			_ = encoder.Encode(MCPResponse{
+			encodeStdio(encoder, MCPResponse{
 				JSONRPC: "2.0",
 				ID:      nil,
 				Error:   &MCPError{Code: CodeParseError, Message: "JSON parse error: " + err.Error()},
@@ -339,7 +401,7 @@ func serveStdio(ctx context.Context, server *MCPServer) error {
 		}
 
 		resp := handleMCPRequest(ctx, server, req)
-		_ = encoder.Encode(resp)
+		encodeStdio(encoder, resp)
 	}
 }
 

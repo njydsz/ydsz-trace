@@ -1,23 +1,28 @@
 <template>
   <div class="maintenance-config">
-    <div class="flex items-center justify-between mb-3">
-      <p class="text-sm text-muted">
-        计划内维护期间（发布、巡检）整体静默告警，支持跨天窗口与周周期。
-      </p>
-      <div class="flex items-center gap-2">
+    <div class="cfg-head">
+      <div class="cfg-title">
+        <div class="sec-t">静默窗口</div>
+        <p class="hint">计划内维护期间（发布、巡检）整体静默告警，支持跨天窗口与周周期。</p>
+      </div>
+      <div class="cfg-actions">
         <el-button size="small" text type="primary" @click="addWindow">新增窗口</el-button>
         <el-button size="small" type="primary" :loading="saving" @click="onSave">保存并同步</el-button>
       </div>
     </div>
 
-    <el-empty v-if="!windows.length" description="暂无静默窗口配置" :image-size="60" />
+    <div v-if="!windows.length" class="empty">
+      暂无静默窗口配置，<span class="act" @click="addWindow">新增窗口</span>后保存生效
+    </div>
 
-    <div v-else class="space-y-3">
+    <div v-else class="win-list">
       <div
         v-for="(w, idx) in windows"
         :key="w._key"
-        class="flex flex-wrap items-center gap-2 p-3 rounded border border-gray-200 dark:border-gray-700"
+        class="win-row"
       >
+        <span class="win-idx num">{{ idx + 1 }}</span>
+
         <el-input v-model="w.name" placeholder="窗口名称" size="small" style="width: 160px" />
 
         <el-select v-model="w.recurring" size="small" style="width: 110px">
@@ -35,7 +40,7 @@
           size="small"
           style="width: 100px"
         />
-        <span class="text-xs text-muted">至</span>
+        <span class="time-sep">至</span>
         <el-time-select
           v-model="w.endTime"
           start="00:00"
@@ -58,7 +63,9 @@
           <el-option v-for="(d, i) in weekdayOptions" :key="i" :label="d" :value="i" />
         </el-select>
 
-        <el-switch v-model="w.enabled" size="small" />
+        <span class="win-enable">启用
+          <el-switch v-model="w.enabled" size="small" />
+        </span>
 
         <el-button size="small" text type="danger" @click="removeWindow(idx)">删除</el-button>
       </div>
@@ -153,5 +160,72 @@ onMounted(load)
 <style scoped>
 .maintenance-config {
   width: 100%;
+}
+.cfg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.cfg-title { min-width: 0; }
+.cfg-head .hint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.cfg-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.win-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.win-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+}
+.win-idx {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--line-2);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.time-sep { font-size: 12px; color: var(--faint); }
+.win-enable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.empty .act {
+  color: var(--brand-600);
+  font-weight: 550;
+  cursor: pointer;
 }
 </style>

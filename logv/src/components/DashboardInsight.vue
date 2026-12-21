@@ -1,59 +1,62 @@
 <template>
-  <div class="dashboard-insight space-y-4">
+  <div class="dashboard-insight">
     <!-- 顶部摘要卡片 -->
-    <div class="grid grid-cols-4 gap-3">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <div class="insight-card">
-        <div class="text-xs text-muted">在线客户端</div>
-        <div class="text-xl font-bold text-success">
+        <div class="ic-l">在线客户端</div>
+        <div class="ic-v text-success">
           {{ health.onlineClients }}/{{ health.totalClients }}
         </div>
       </div>
       <div class="insight-card">
-        <div class="text-xs text-muted">监控日志项</div>
-        <div class="text-xl font-bold text-primary">{{ health.totalItems }}</div>
+        <div class="ic-l">监控日志项</div>
+        <div class="ic-v">{{ health.totalItems }}</div>
       </div>
       <div class="insight-card">
-        <div class="text-xs text-muted">近期任务</div>
-        <div class="text-xl font-bold">
+        <div class="ic-l">近期任务</div>
+        <div class="ic-v">
           <span class="text-success">{{ health.tasksRecent.success }}</span>
-          <span class="text-muted text-sm"> / {{ health.tasksRecent.total }}</span>
+          <span class="ic-sub"> / {{ health.tasksRecent.total }}</span>
         </div>
       </div>
       <div class="insight-card">
-        <div class="text-xs text-muted">失败任务</div>
-        <div class="text-xl font-bold" :class="health.tasksRecent.failed > 0 ? 'text-danger' : 'text-muted'">
+        <div class="ic-l">失败任务</div>
+        <div class="ic-v" :class="health.tasksRecent.failed > 0 ? 'text-danger' : 'text-muted'">
           {{ health.tasksRecent.failed }}
         </div>
       </div>
     </div>
 
     <!-- 模板趋势 + 异常时间线 -->
-    <div class="grid grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <!-- 模板趋势 -->
       <div class="panel-card">
-        <h3 class="panel-title">🔥 Top 模板趋势</h3>
-        <div v-if="loading" class="flex justify-center py-6">
-          <el-icon class="animate-spin text-2xl text-primary-500"><Loading /></el-icon>
+        <h3 class="sec-t">Top 模板趋势</h3>
+        <div v-if="loading" class="state-loading">
+          <el-icon class="animate-spin"><Loading /></el-icon>
         </div>
-        <div v-else-if="trends.length === 0" class="text-center text-muted text-sm py-6">
+        <div v-else-if="trends.length === 0" class="state-empty">
           暂无模板数据
         </div>
-        <div v-else class="space-y-2">
+        <div v-else class="trend-list">
           <div
             v-for="(item, idx) in trends"
             :key="item.hash"
             class="trend-item"
           >
-            <span class="trend-rank">{{ idx + 1 }}</span>
+            <span class="rk" :class="idx < 3 ? 'on' : ''">{{ idx + 1 }}</span>
             <span
               class="trend-level-tag"
               :class="getLevelTagClass(item.level)"
             >{{ item.level || '-' }}</span>
             <div class="trend-content">
-              <div class="text-xs text-gray-700 truncate" :title="item.sample">
+              <div class="trend-sample" :title="item.sample">
                 {{ item.sample }}
               </div>
-              <div class="text-[10px] text-muted mt-0.5">
+              <div class="bar">
+                <i :style="{ width: Math.min(100, Math.round((item.count / Math.max(1, trends[0].count)) * 100)) + '%' }"></i>
+              </div>
+              <div class="trend-meta">
                 {{ item.lastTime }} · 命中 {{ item.count.toLocaleString() }} 次
               </div>
             </div>
@@ -64,36 +67,36 @@
 
       <!-- 异常事件时间线 -->
       <div class="panel-card">
-        <h3 class="panel-title">⚠️ 异常事件时间线（{{ rangeLabel }}）</h3>
-        <div v-if="loading" class="flex justify-center py-6">
-          <el-icon class="animate-spin text-2xl text-primary-500"><Loading /></el-icon>
+        <h3 class="sec-t">异常事件时间线（{{ rangeLabel }}）</h3>
+        <div v-if="loading" class="state-loading">
+          <el-icon class="animate-spin"><Loading /></el-icon>
         </div>
-        <div v-else-if="timeline.length === 0" class="text-center text-muted text-sm py-6">
+        <div v-else-if="timeline.length === 0" class="state-empty">
           {{ rangeLabel }}内无异常事件
         </div>
-        <div v-else class="relative pl-4">
-          <div class="absolute left-[7px] top-2 bottom-2 w-px bg-gray-200"></div>
+        <div v-else class="tl-wrap">
+          <div class="tl-line"></div>
           <div
             v-for="point in timeline"
             :key="point.timeBucket"
             class="timeline-point"
           >
-            <div class="timeline-dot" :class="point.count > 5 ? 'bg-red-500' : 'bg-orange-400'"></div>
-            <div class="timeline-time text-xs font-mono">{{ point.timeBucket }}</div>
-            <div class="timeline-count text-xs">
-              <span class="text-danger font-semibold">{{ point.count }}</span> 次异常
-            </div>
+            <span class="timeline-dot"></span>
+            <span class="timeline-time mono">{{ point.timeBucket }}</span>
+            <span class="timeline-count">
+              <b class="text-danger">{{ point.count }}</b> 次异常
+            </span>
           </div>
         </div>
       </div>
     </div>
 
     <!-- V2.2-06 异常概览 + 反馈自适应状态 -->
-    <div class="grid grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div class="panel-card">
-        <h3 class="panel-title">📊 异常概览</h3>
+        <h3 class="sec-t">异常概览</h3>
         <div class="flex items-center gap-4 mb-3">
-          <div class="text-2xl font-bold" :class="anomaly.total > 0 ? 'text-danger' : 'text-success'">
+          <div class="anomaly-total" :class="anomaly.total > 0 ? 'text-danger' : 'text-success'">
             {{ anomaly.total }}
           </div>
           <div class="flex flex-wrap gap-2">
@@ -114,31 +117,31 @@
           <div
             v-for="item in anomaly.recent"
             :key="item.id"
-            class="flex items-start gap-2 text-xs"
+            class="recent-row"
           >
-            <span class="text-muted font-mono shrink-0">{{ formatBriefTime(item.time) }}</span>
+            <span class="mono shrink-0">{{ formatBriefTime(item.time) }}</span>
             <span class="truncate" :title="item.description">{{ item.description }}</span>
           </div>
         </div>
       </div>
 
       <div class="panel-card">
-        <h3 class="panel-title">🎯 阈值自适应</h3>
-        <p class="text-xs text-muted mb-3">
+        <h3 class="sec-t">阈值自适应</h3>
+        <p class="hint-text">
           用户标记的误报会自动抬高对应模板的检测阈值，减少同类噪声。
         </p>
-        <div class="grid grid-cols-3 gap-2 text-center">
-          <div class="rounded bg-amber-50 dark:bg-amber-900/20 py-2">
-            <div class="text-lg font-bold text-amber-600">{{ feedback.falsePositive }}</div>
-            <div class="text-[10px] text-muted">误报标记</div>
+        <div class="fb-grid">
+          <div class="fb-box fb-warn">
+            <div class="fb-v">{{ feedback.falsePositive }}</div>
+            <div class="fb-l">误报标记</div>
           </div>
-          <div class="rounded bg-green-50 dark:bg-green-900/20 py-2">
-            <div class="text-lg font-bold text-green-600">{{ feedback.truePositive }}</div>
-            <div class="text-[10px] text-muted">确认异常</div>
+          <div class="fb-box fb-ok">
+            <div class="fb-v">{{ feedback.truePositive }}</div>
+            <div class="fb-l">确认异常</div>
           </div>
-          <div class="rounded bg-gray-50 dark:bg-gray-800 py-2">
-            <div class="text-lg font-bold text-gray-500">{{ feedback.ignored }}</div>
-            <div class="text-[10px] text-muted">已忽略</div>
+          <div class="fb-box fb-gray">
+            <div class="fb-v">{{ feedback.ignored }}</div>
+            <div class="fb-l">已忽略</div>
           </div>
         </div>
       </div>
@@ -146,11 +149,11 @@
 
     <!-- 服务健康度总览 -->
     <div class="panel-card">
-      <h3 class="panel-title">🖥️ 服务健康度总览</h3>
-      <div v-if="health.clientHealth.length === 0" class="text-center text-muted text-sm py-4">
+      <h3 class="sec-t">服务健康度总览</h3>
+      <div v-if="health.clientHealth.length === 0" class="state-empty">
         暂无客户端数据
       </div>
-      <div v-else class="flex flex-wrap gap-2 mt-2">
+      <div v-else class="flex flex-wrap gap-2">
         <div
           v-for="client in health.clientHealth"
           :key="client.id"
@@ -264,137 +267,246 @@ onMounted(() => {
 
 <style scoped>
 .dashboard-insight {
-  padding: 4px;
+  padding: 0;
 }
 
+/* ===== KPI 摘要卡 ===== */
 .insight-card {
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-card);
   padding: 12px 16px;
   text-align: center;
 }
+.ic-l {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-weight: 500;
+}
+.ic-v {
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ic-sub {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--faint);
+}
 
+/* ===== 面板卡 ===== */
 .panel-card {
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-  padding: 14px 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-card);
+  padding: 16px 18px;
+}
+.panel-card .sec-t {
+  margin-bottom: 12px;
 }
 
-.panel-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #374151;
-  margin: 0 0 10px 0;
+.state-loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+  color: var(--brand-500);
+  font-size: 22px;
+}
+.state-empty {
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-base);
+  padding: 24px 0;
 }
 
+/* ===== 模板趋势 ===== */
+.trend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .trend-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  transition: background 0.2s;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  transition: background var(--transition-fast);
 }
 .trend-item:hover {
-  background: #f9fafb;
+  background: var(--bg-card-hover);
 }
-
-.trend-rank {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  background: #e5e7eb;
-  color: #6b7280;
-  font-size: 11px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.trend-item:nth-child(1) .trend-rank { background: #fef3c7; color: #d97706; }
-.trend-item:nth-child(2) .trend-rank { background: #e0e7ff; color: #6366f1; }
-.trend-item:nth-child(3) .trend-rank { background: #fce7f3; color: #db2777; }
-
 .trend-level-tag {
   font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
   flex-shrink: 0;
-  font-weight: 500;
+  font-weight: 550;
 }
-.tag-danger { background: #fef2f2; color: #dc2626; }
-.tag-warning { background: #fffbeb; color: #d97706; }
-.tag-success { background: #ecfdf5; color: #059669; }
-.tag-default { background: #f3f4f6; color: #6b7280; }
-
+.tag-danger { background: var(--danger-bg); color: var(--danger); }
+.tag-warning { background: var(--warn-bg); color: var(--warn); }
+.tag-success { background: var(--ok-bg); color: var(--ok); }
+.tag-default { background: var(--bg-card-muted); color: var(--muted); }
 .trend-content {
   flex: 1;
   min-width: 0;
 }
-
+.trend-sample {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trend-content .bar {
+  margin-top: 4px;
+  flex: none;
+}
+.trend-meta {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
 .trend-count {
-  font-size: 12px;
-  font-weight: 600;
-  color: #6366f1;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
+/* ===== 异常时间线 ===== */
+.tl-wrap {
+  position: relative;
+  padding-left: 16px;
+}
+.tl-line {
+  position: absolute;
+  left: 5px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
 .timeline-point {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 0;
+  padding: 5px 0;
   position: relative;
 }
-
 .timeline-dot {
+  position: absolute;
+  left: -16px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 10px;
   height: 10px;
   border-radius: 50%;
   border: 2px solid #fff;
+  background: var(--brand-500);
   flex-shrink: 0;
 }
-
 .timeline-time {
-  color: #6b7280;
-  min-width: 40px;
+  color: var(--muted);
+  min-width: 70px;
+  font-size: 11.5px;
 }
-
 .timeline-count {
-  color: #6b7280;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.timeline-count b {
+  font-variant-numeric: tabular-nums;
 }
 
+/* ===== 异常概览 ===== */
+.anomaly-total {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.recent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+.recent-row .mono {
+  color: var(--muted);
+}
+.recent-row .truncate {
+  color: var(--ink-2);
+}
+
+/* ===== 阈值自适应 ===== */
+.hint-text {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.fb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  text-align: center;
+}
+.fb-box {
+  border-radius: var(--radius-sm);
+  padding: 8px 6px;
+}
+.fb-v {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.fb-l {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.fb-warn { background: var(--warn-bg); }
+.fb-warn .fb-v { color: var(--warn); }
+.fb-ok { background: var(--ok-bg); }
+.fb-ok .fb-v { color: var(--ok); }
+.fb-gray { background: var(--bg-card-muted); }
+.fb-gray .fb-v { color: var(--ink-3); }
+
+/* ===== 服务健康度 ===== */
 .client-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 20px;
+  border-radius: 999px;
   font-size: 11px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--line);
   max-width: 180px;
+  background: var(--bg-card);
 }
-
-.client-badge.online { background: #ecfdf5; border-color: #a7f3d0; }
-.client-badge.offline { background: #fef2f2; border-color: #fecaca; }
-
+.client-badge.online { background: var(--ok-bg); border-color: var(--ok-bg); }
+.client-badge.offline { background: var(--danger-bg); border-color: var(--danger-bg); }
 .client-badge .indicator {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-.client-badge.online .indicator { background: #10b981; }
-.client-badge.offline .indicator { background: #ef4444; }
-
+.client-badge.online .indicator { background: var(--ok); }
+.client-badge.offline .indicator { background: var(--danger); }
 .client-badge .label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #374151;
-  font-family: monospace;
+  color: var(--ink-2);
+  font-family: var(--mono);
 }
 </style>

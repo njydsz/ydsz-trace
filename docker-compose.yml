@@ -10,6 +10,8 @@ services:
     environment:
       YDSZ_ADMIN_USER: ${YDSZ_ADMIN_USER:-admin}
       YDSZ_ADMIN_PASSWORD: ${YDSZ_ADMIN_PASSWORD:-ydsz_trace_admin}
+      # 注册 HMAC 密钥：必须与 logc 侧 YDSZ_REGISTER_KEY 完全一致，否则注册被拒。
+      YDSZ_REGISTER_KEY: ${YDSZ_REGISTER_KEY:-change_me_production}
       YDSZ_DB_PATH: /app/data/ydsz_trace.db
       YDSZ_LOGV_ROOT: ${YDSZ_LOGV_ROOT:-/app/logv/dist}
       TZ: Asia/Shanghai
@@ -29,8 +31,11 @@ services:
     depends_on:
       - logs
     environment:
+      # 服务端地址（logc/Dockerfile ENTRYPOINT 读取此变量名）
       YDSZ_LOG_SERVER: logs:2021
       YDSZ_CLIENT_KEY: ${YDSZ_CLIENT_KEY:-ydsz_trace_key}
+      # 注册 HMAC 密钥：与服务端 YDSZ_REGISTER_KEY 保持一致
+      YDSZ_REGISTER_KEY: ${YDSZ_REGISTER_KEY:-change_me_production}
       YDSZ_CORS_ORIGINS: ${YDSZ_CORS_ORIGINS:-http://localhost:*}
       TZ: Asia/Shanghai
     ports:

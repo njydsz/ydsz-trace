@@ -17,13 +17,17 @@ type SpoolConfig struct {
 	Capacity int
 	// Path 队列文件路径（空时用 spool 默认路径）。
 	Path string
+	// MaxDiskBytes 磁盘水位上限；0 表示不限制。
+	// 超过后触发 Compact 回收已消费空间，避免 spool 文件无限增长。
+	MaxDiskBytes int64
 }
 
 // defaultSpoolConfig 默认配置。
 func defaultSpoolConfig() SpoolConfig {
 	return SpoolConfig{
-		Enabled:  true,
-		Capacity: spool.DefaultCapacity,
+		Enabled:      true,
+		Capacity:     spool.DefaultCapacity,
+		MaxDiskBytes: 512 * 1024 * 1024, // 默认 512MB 水位
 	}
 }
 
@@ -84,6 +88,7 @@ func (m *SpoolManager) enqueue(batch *agentlink.LogBatch) error {
 
 	// 尝试直接写入。
 	if err := m.queue.Enqueue(payload); err == nil {
+		m.enforceDiskLimit()
 		return nil
 	} else if !errors.Is(err, spool.ErrQueueFull) {
 		return err
@@ -94,7 +99,28 @@ func (m *SpoolManager) enqueue(batch *agentlink.LogBatch) error {
 	if _, err := m.queue.Dequeue(); err != nil {
 		return err
 	}
-	return m.queue.Enqueue(payload)
+	if err := m.queue.Enqueue(payload); err != nil {
+		return err
+	}
+	m.enforceDiskLimit()
+	return nil
+}
+
+// enforceDiskLimit 磁盘水位治理：超过上限时压缩队列文件回收已消费空间。
+func (m *SpoolManager) enforceDiskLimit() {
+	if m == nil || m.queue == nil || m.cfg.MaxDiskBytes <= 0 {
+		return
+	}
+	st := m.queue.Stats()
+	if st.FileSize <= m.cfg.MaxDiskBytes {
+		return
+	}
+	if err := m.queue.Compact(); err != nil {
+		log.Printf("[spool] 磁盘水位超限（%d > %d）但压缩失败: %v", st.FileSize, m.cfg.MaxDiskBytes, err)
+		return
+	}
+	after := m.queue.Stats()
+	log.Printf("[spool] 磁盘水位超限，已压缩回收: %d -> %d bytes", st.FileSize, after.FileSize)
 }
 
 // dequeue 读取一个批次（队列为空时返回 io.EOF）。
@@ -144,6 +170,11 @@ func (m *SpoolManager) drainTo(sendFn func(*agentlink.LogBatch) error, maxAttemp
 		drained++
 	}
 	if drained > 0 {
+		// 全部消费完时重置文件；部分消费则由磁盘水位治理压缩。
+		if err := m.queue.Commit(); err != nil {
+			log.Printf("[spool] 提交消费进度失败: %v", err)
+		}
+		m.enforceDiskLimit()
 		log.Printf("[spool] 补传完成: %d 个批次", drained)
 	}
 	return drained

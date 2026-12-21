@@ -210,7 +210,9 @@ func buildBody(t *testing.T, dir, dryRun string) string {
 	t.Helper()
 	payload := map[string]interface{}{"dir": dir}
 	if dryRun != "" {
-		payload["dryRun"] = dryRun == "false"
+		// 注意：参数即 JSON 布尔值本身（"true"/"false"）。
+		// 历史实现写反了（"false" → true），与 handler 语义相反。
+		payload["dryRun"] = dryRun == "true"
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {

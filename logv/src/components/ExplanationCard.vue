@@ -1,8 +1,22 @@
 <template>
-  <div class="flex flex-wrap gap-1 mt-1">
-    <el-tag size="small" type="info">理解: "{{ userIntent }}"</el-tag>
-    <el-tag size="small">条件: {{ dslConditions }}</el-tag>
-    <el-tag size="small" type="success">匹配: {{ matchCount }} 行</el-tag>
+  <div class="explain-card">
+    <div class="sec-t">检索解释</div>
+    <div class="kvrow">
+      <span class="k">用户意图</span>
+      <span class="v">{{ userIntent }}</span>
+    </div>
+    <div class="kvrow">
+      <span class="k">DSL 条件</span>
+      <span class="v"><span class="mono">{{ dslConditions }}</span></span>
+    </div>
+    <div class="kvrow">
+      <span class="k">匹配行数</span>
+      <span class="v">
+        <span class="pill" :class="matchCount > 0 ? 'p-green' : 'p-gray'">
+          <span class="d"></span>{{ matchCount }} 行
+        </span>
+      </span>
+    </div>
   </div>
 </template>
 
@@ -17,3 +31,26 @@ defineProps({
   matchCount: { type: Number, required: true },
 })
 </script>
+
+<style scoped>
+.explain-card {
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+}
+.explain-card .sec-t {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.explain-card .kvrow {
+  padding: 7px 0;
+  font-size: 13px;
+}
+.explain-card .kvrow .v {
+  min-width: 0;
+  word-break: break-all;
+}
+</style>

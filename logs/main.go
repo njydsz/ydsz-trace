@@ -36,6 +36,7 @@ import (
 	"ydsz-trace/logs/agentlink"
 	"ydsz-trace/logs/controllers/alert"
 	"ydsz-trace/logs/controllers/client"
+	logsctl "ydsz-trace/logs/controllers/logs"
 	"ydsz-trace/logs/controllers/task"
 	models "ydsz-trace/logs/models"
 	"ydsz-trace/logs/pipeline"
@@ -43,6 +44,7 @@ import (
 	agentproto "ydsz-trace/pkg/agentlink"
 	"ydsz-trace/pkg/config"
 	"ydsz-trace/pkg/embedding"
+	"ydsz-trace/pkg/perf"
 	pkgtls "ydsz-trace/pkg/tls"
 	"ydsz-trace/pkg/ratelimit"
 	"ydsz-trace/pkg/session"
@@ -160,6 +162,56 @@ func buildSpoolBuffer() (*pipeline.SpoolBuffer, error) {
 	}
 
 	return pipeline.NewSpoolBuffer(path, capacity, 30*time.Second)
+}
+
+// lifecycleRoot 返回生命周期处理的默认日志根目录（与 admin 侧口径一致）。
+func lifecycleRoot() string {
+	if v := os.Getenv("YDSZ_LOG_ROOT"); v != "" {
+		return v
+	}
+	return "./logs"
+}
+
+// startLifecycleScheduler 生命周期自动调度（V2.2-B6）。
+//
+// 默认关闭：真实执行会压缩/清理日志文件，必须显式设置 YDSZ_LIFECYCLE_AUTO=1。
+// 启动时先跑一次（先计划后执行），之后每 6 小时执行一次。
+func startLifecycleScheduler() {
+	if os.Getenv("YDSZ_LIFECYCLE_AUTO") != "1" {
+		log.Printf("[lifecycle] 自动调度未启用（如需开启请设置 YDSZ_LIFECYCLE_AUTO=1）")
+		return
+	}
+
+	dir := lifecycleRoot()
+	policy := perf.DefaultLifecyclePolicy()
+	if err := policy.Validate(); err != nil {
+		log.Printf("[lifecycle] 策略非法，跳过调度: %v", err)
+		return
+	}
+
+	run := func() {
+		reports, err := perf.PlanLifecycle(dir, policy)
+		if err != nil {
+			log.Printf("[lifecycle] 生成计划失败: %v", err)
+			return
+		}
+		log.Printf("[lifecycle] 分层计划待处理 %d 项", len(reports))
+		applied, skipped, err := perf.ApplyLifecycle(dir, policy, false)
+		if err != nil {
+			log.Printf("[lifecycle] 执行失败: %v", err)
+			return
+		}
+		log.Printf("[lifecycle] 执行完成 applied=%d skipped=%d", applied, skipped)
+	}
+
+	go func() {
+		run()
+		ticker := time.NewTicker(6 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			run()
+		}
+	}()
 }
 
 // loadMaintenanceWindows 从数据库加载静默窗口并转换为 alert 包的结构。
@@ -284,10 +336,15 @@ func main() {
 	alertScheduler.Start()
 	defer alertScheduler.Stop()
 
+	// 生命周期自动调度（V2.2-B6）：默认关闭，需显式 YDSZ_LIFECYCLE_AUTO=1。
+	startLifecycleScheduler()
+
 	// 后台写入管线（V2.1）：定时扫描日志 → Drain → 模板/向量/统计/异常落库。
 	// L2 嵌入层按环境变量/能力配置构建；不可达时降级为 L0+L1，管线其余阶段照常运行。
 	embedder, _ := buildWritePipelineEmbedder()
 	writePipeline := pipeline.New(embedder, embeddingModelVersion(embedder))
+	// 向量写入成功后使语义检索的 HNSW 缓存失效，保证新模板立即可查（V2.1-03）。
+	writePipeline.SetEmbeddingInvalidator(logsctl.InvalidateHNSWCache)
 
 	// 背压本地缓冲（V2.2-09，FR-103）：下游写入失败时暂存，链路恢复后补传。
 	// 队列文件路径：YDSZ_SPOOL_FILE > YDSZ_DATA_DIR/spool.bin

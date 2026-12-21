@@ -8,16 +8,20 @@
 package agentlink
 
 import (
+	"crypto/hmac"
+	"crypto/sha1"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
+	"strconv"
 	"sync"
 	"time"
 
 	"ydsz-trace/pkg/agentlink"
-	pkgtls "ydsz-trace/pkg/tls"
 	"ydsz-trace/pkg/spool"
+	pkgtls "ydsz-trace/pkg/tls"
 	"ydsz-trace/pkg/wsconn"
 )
 
@@ -49,8 +53,8 @@ type Client struct {
 	stopOnce sync.Once
 
 	// modeMu 保护 mode 与 startOnce（P1-5）。
-	modeMu   sync.Mutex
-	mode     string
+	modeMu    sync.Mutex
+	mode      string
 	startOnce sync.Once
 
 	// spool 背压队列管理器（FR-103，V2.2-09）。
@@ -153,6 +157,14 @@ func (c *Client) Start() {
 		default:
 		}
 
+		// 模式门禁（V2.1-08 修复）：pull 模式下不得重连。
+		// 历史 bug：此处不检查 mode，ApplyMode("pull") 仅关闭连接，
+		// 重连循环随后照常退避重连，导致 pull 模式断不住。
+		if !c.modeIsPush() {
+			log.Printf("[agentlink] 当前为 pull 模式，停止长连接重连")
+			return
+		}
+
 		if err := c.runOnce(); err != nil {
 			log.Printf("[agentlink] 连接中断: %v（%v 后重连）", err, backoff)
 		}
@@ -181,6 +193,14 @@ func (c *Client) Stop() {
 			_ = conn.Close()
 		}
 	})
+}
+
+// modeIsPush 判断当前是否为 push（长连接）模式。
+// 空模式视为 push（默认行为）。
+func (c *Client) modeIsPush() bool {
+	c.modeMu.Lock()
+	defer c.modeMu.Unlock()
+	return c.mode != "pull"
 }
 
 // ApplyMode 应用服务端下发的模式（P1-5 灰度）。
@@ -276,10 +296,17 @@ func (c *Client) tlsConfig() (*tls.Config, error) {
 
 // sendRegister 发送注册控制帧。
 func (c *Client) sendRegister() error {
+	timestamp := time.Now().Unix()
+	tsStr := strconv.FormatInt(timestamp, 10)
+	mac := hmac.New(sha1.New, []byte(c.regKey))
+	mac.Write([]byte(tsStr + "." + c.vKey))
+	signature := hex.EncodeToString(mac.Sum(nil))
+
 	body, _ := json.Marshal(map[string]interface{}{
 		"vkey":      c.vKey,
 		"localPort": c.localPort,
-		"timestamp": time.Now().Unix(),
+		"timestamp": timestamp,
+		"signature": signature,
 	})
 	frame := &agentlink.Frame{
 		Type:    agentlink.FrameTypeControl,

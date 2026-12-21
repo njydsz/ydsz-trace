@@ -12,122 +12,122 @@
   >
     <div class="global-search">
       <!-- 搜索输入 -->
-      <div class="flex items-center gap-3 px-2 pb-3 border-b border-gray-200 dark:border-gray-700">
-        <el-icon class="text-lg text-gray-400 flex-shrink-0"><Search /></el-icon>
+      <div class="gs-search">
+        <el-icon class="gs-search-ico flex-shrink-0"><Search /></el-icon>
         <input
           ref="inputRef"
           v-model="searchInput"
           type="text"
-          class="flex-1 bg-transparent outline-none text-base text-gray-800 dark:text-gray-200 placeholder-gray-400"
+          class="gs-input"
           placeholder="搜索日志项、客户端、历史查询..."
           @input="onInput"
           @keydown="onKeydown"
         />
-        <kbd class="hidden sm:inline-block px-2 py-0.5 text-xs text-gray-400 border border-gray-300 dark:border-gray-600 rounded">ESC</kbd>
+        <kbd class="gs-kbd hidden sm:inline-block">ESC</kbd>
       </div>
 
       <!-- 搜索结果 -->
       <div class="mt-3 max-h-96 overflow-y-auto">
         <!-- 空状态 -->
-        <div v-if="searchInput && !hasResults" class="text-center text-sm text-gray-400 py-8">
+        <div v-if="searchInput && !hasResults" class="gs-empty">
           未找到匹配结果
         </div>
 
         <!-- 搜索历史 -->
         <div v-if="!searchInput && (store.history.length > 0 || store.favorites.length > 0)">
           <div v-if="store.favorites.length > 0" class="mb-2">
-            <div class="text-xs font-semibold text-gray-400 px-2 mb-1">收藏</div>
+            <div class="gs-group">收藏</div>
             <div
               v-for="(fav, idx) in store.favorites"
               :key="'fav-' + idx"
               class="result-item flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer"
-              :class="{ 'bg-gray-100 dark:bg-gray-700': activeIndex === getGlobalIndex('favorite', idx) }"
+              :class="{ 'is-active': activeIndex === getGlobalIndex('favorite', idx) }"
               @mousedown.prevent="handleSelectFavorite(fav, idx)"
               @mouseenter="activeIndex = getGlobalIndex('favorite', idx)"
             >
-              <el-icon class="text-yellow-500 flex-shrink-0"><Star /></el-icon>
-              <span class="flex-1 text-sm text-gray-700 dark:text-gray-200 truncate">{{ fav.name || fav.query }}</span>
-              <span class="text-xs text-gray-400">{{ fav.params?.itemName || '' }}</span>
+              <el-icon class="ic ic-star flex-shrink-0"><Star /></el-icon>
+              <span class="flex-1 text-sm txt-3 truncate">{{ fav.name || fav.query }}</span>
+              <span class="text-xs txt-f">{{ fav.params?.itemName || '' }}</span>
             </div>
           </div>
           <div v-if="store.history.length > 0">
-            <div class="text-xs font-semibold text-gray-400 px-2 mb-1">最近搜索</div>
+            <div class="gs-group">最近搜索</div>
             <div
               v-for="(h, idx) in store.history.slice(0, 5)"
               :key="'hist-' + idx"
               class="result-item flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer"
-              :class="{ 'bg-gray-100 dark:bg-gray-700': activeIndex === getGlobalIndex('history', idx) }"
+              :class="{ 'is-active': activeIndex === getGlobalIndex('history', idx) }"
               @mousedown.prevent="handleSelectHistory(h, idx)"
               @mouseenter="activeIndex = getGlobalIndex('history', idx)"
             >
-              <el-icon class="text-gray-400 flex-shrink-0"><Clock /></el-icon>
-              <span class="flex-1 text-sm text-gray-700 dark:text-gray-200 truncate">{{ h.query }}</span>
-              <span v-if="h.params?.itemName" class="text-xs text-gray-400">{{ h.params.itemName }}</span>
+              <el-icon class="ic ic-clock flex-shrink-0"><Clock /></el-icon>
+              <span class="flex-1 text-sm txt-3 truncate">{{ h.query }}</span>
+              <span v-if="h.params?.itemName" class="text-xs txt-f">{{ h.params.itemName }}</span>
             </div>
           </div>
         </div>
 
         <!-- 日志项匹配 -->
         <div v-if="matchedItems.length > 0">
-          <div class="text-xs font-semibold text-gray-400 px-2 mb-1">日志项</div>
+          <div class="gs-group">日志项</div>
           <div
             v-for="(item, idx) in matchedItems"
             :key="'item-' + item.id"
             class="result-item flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer"
-            :class="{ 'bg-gray-100 dark:bg-gray-700': activeIndex === getGlobalIndex('item', idx) }"
+            :class="{ 'is-active': activeIndex === getGlobalIndex('item', idx) }"
             @mousedown.prevent="handleSelectItem(item, idx)"
             @mouseenter="activeIndex = getGlobalIndex('item', idx)"
           >
-            <el-icon class="text-blue-500 flex-shrink-0"><Document /></el-icon>
+            <el-icon class="ic ic-doc flex-shrink-0"><Document /></el-icon>
             <div class="flex-1 min-w-0">
-              <div class="text-sm text-gray-700 dark:text-gray-200 truncate">{{ item.itemName }}</div>
-              <div v-if="item.path" class="text-xs text-gray-400 truncate">{{ item.path }}</div>
+              <div class="text-sm txt-3 truncate">{{ item.itemName }}</div>
+              <div v-if="item.path" class="text-xs txt-f truncate">{{ item.path }}</div>
             </div>
           </div>
         </div>
 
         <!-- 客户端匹配 -->
         <div v-if="matchedClients.length > 0">
-          <div class="text-xs font-semibold text-gray-400 px-2 mb-1">客户端</div>
+          <div class="gs-group">客户端</div>
           <div
             v-for="(client, idx) in matchedClients"
             :key="'client-' + client.id"
             class="result-item flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer"
-            :class="{ 'bg-gray-100 dark:bg-gray-700': activeIndex === getGlobalIndex('client', idx) }"
+            :class="{ 'is-active': activeIndex === getGlobalIndex('client', idx) }"
             @mousedown.prevent="handleSelectClient(client, idx)"
             @mouseenter="activeIndex = getGlobalIndex('client', idx)"
           >
-            <el-icon class="text-green-500 flex-shrink-0"><Cpu /></el-icon>
+            <el-icon class="ic ic-cpu flex-shrink-0"><Cpu /></el-icon>
             <div class="flex-1 min-w-0">
-              <div class="text-sm text-gray-700 dark:text-gray-200 truncate">{{ client.ip }}:{{ client.port }}</div>
-              <div v-if="client.name" class="text-xs text-gray-400 truncate">{{ client.name }}</div>
+              <div class="text-sm txt-3 truncate">{{ client.ip }}:{{ client.port }}</div>
+              <div v-if="client.name" class="text-xs txt-f truncate">{{ client.name }}</div>
             </div>
           </div>
         </div>
 
         <!-- 搜索历史匹配 -->
         <div v-if="matchedHistory.length > 0">
-          <div class="text-xs font-semibold text-gray-400 px-2 mb-1">搜索历史</div>
+          <div class="gs-group">搜索历史</div>
           <div
             v-for="(h, idx) in matchedHistory"
             :key="'mh-' + idx"
             class="result-item flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer"
-            :class="{ 'bg-gray-100 dark:bg-gray-700': activeIndex === getGlobalIndex('matchedHistory', idx) }"
+            :class="{ 'is-active': activeIndex === getGlobalIndex('matchedHistory', idx) }"
             @mousedown.prevent="handleSelectMatchedHistory(h, idx)"
             @mouseenter="activeIndex = getGlobalIndex('matchedHistory', idx)"
           >
-            <el-icon class="text-gray-400 flex-shrink-0"><Clock /></el-icon>
-            <span class="flex-1 text-sm text-gray-700 dark:text-gray-200 truncate">{{ h.query }}</span>
-            <span v-if="h.hitCount" class="text-xs text-gray-400">{{ h.hitCount }} 条</span>
+            <el-icon class="ic ic-clock flex-shrink-0"><Clock /></el-icon>
+            <span class="flex-1 text-sm txt-3 truncate">{{ h.query }}</span>
+            <span v-if="h.hitCount" class="text-xs txt-f">{{ h.hitCount }} 条</span>
           </div>
         </div>
       </div>
 
       <!-- 底部快捷键提示 -->
-      <div class="flex items-center gap-4 mt-4 px-2 pt-3 border-t border-gray-100 dark:border-gray-700 text-xs text-gray-400">
-        <span><kbd class="px-1 py-0.5 border border-gray-300 dark:border-gray-600 rounded mr-1">↑↓</kbd> 选择</span>
-        <span><kbd class="px-1 py-0.5 border border-gray-300 dark:border-gray-600 rounded mr-1">↵</kbd> 确认</span>
-        <span><kbd class="px-1 py-0.5 border border-gray-300 dark:border-gray-600 rounded mr-1">ESC</kbd> 关闭</span>
+      <div class="gs-foot">
+        <span><kbd class="gs-kbd mr-1">↑↓</kbd> 选择</span>
+        <span><kbd class="gs-kbd mr-1">↵</kbd> 确认</span>
+        <span><kbd class="gs-kbd mr-1">ESC</kbd> 关闭</span>
       </div>
     </div>
   </el-dialog>
@@ -339,20 +339,100 @@ defineExpose({ open })
 .global-search :deep(.el-dialog__header) {
   padding: 0;
 }
+
+/* 搜索框：浅底灰 + 10px 圆角 */
+.gs-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 12px;
+  background: var(--gray-50);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--faint);
+  font-size: 13px;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.gs-search:focus-within {
+  background: #fff;
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgba(232, 69, 44, 0.12);
+}
+.gs-search-ico {
+  font-size: 15px;
+}
+.gs-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+  box-shadow: none;
+}
+.gs-input::placeholder {
+  color: var(--faint);
+}
+.gs-kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--muted);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+/* 分组标题 */
+.gs-group {
+  padding: 0 10px;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+/* 结果项 */
 .result-item {
-  transition: background-color 0.15s ease;
+  transition: background-color var(--transition-fast);
 }
-.result-item:hover {
-  background-color: var(--bg-hover, #f3f4f6);
+.result-item:hover,
+.result-item.is-active {
+  background: var(--brand-50);
 }
-kbd {
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+.ic-star { color: var(--warn); }
+.ic-clock { color: var(--faint); }
+.ic-doc { color: var(--blue); }
+.ic-cpu { color: var(--ok); }
+
+/* 空状态 */
+.gs-empty {
+  padding: 32px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+/* 底部快捷键 */
+.gs-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2);
+  font-size: 12px;
+  color: var(--faint);
 }
 </style>
 
 <style>
 .global-search-dialog {
-  border-radius: 12px !important;
+  border-radius: var(--radius) !important;
 }
 .global-search-dialog .el-dialog__headerbtn {
   font-size: 18px;

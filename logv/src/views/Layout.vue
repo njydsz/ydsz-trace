@@ -13,16 +13,19 @@
       class="aside-custom flex flex-col"
       :class="{ 'aside-mobile': isMobileView, 'aside-mobile-open': sidebarOpen }"
     >
-      <!-- Logo 区域 -->
-      <div class="aside-logo flex items-center gap-3">
-        <div class="logo-icon flex items-center justify-center rounded-xl">
+      <!-- 品牌区 -->
+      <div class="brand">
+        <div class="brand-logo flex items-center justify-center">
           <el-icon :size="20"><Monitor /></el-icon>
         </div>
-        <span class="logo-text text-lg font-bold tracking-wide">Ydsz Trace</span>
+        <div class="bn min-w-0">
+          <div class="brand-name text-ellipsis">Ydsz Trace</div>
+          <div class="brand-sub">日志检索分析引擎</div>
+        </div>
       </div>
 
       <!-- 导航菜单 -->
-      <nav class="aside-nav flex-1 overflow-y-auto py-2">
+      <nav class="aside-nav flex-1 overflow-y-auto">
         <!-- 日志分析 -->
         <div class="nav-group">
           <div class="nav-group-title">日志分析</div>
@@ -120,6 +123,14 @@
         </div>
       </nav>
 
+      <!-- 侧栏底部账号 -->
+      <div class="sidebar-foot">
+        <el-avatar :size="34" class="user-avatar">{{ avatarText }}</el-avatar>
+        <div class="min-w-0">
+          <div class="av-name text-ellipsis">{{ auth.state.username }}</div>
+          <div class="av-role">管理员</div>
+        </div>
+      </div>
     </el-aside>
 
     <!-- ========== 右侧内容区 ========== -->
@@ -151,14 +162,6 @@
             title="全局搜索 (Ctrl+K)"
             @click="openGlobalSearch"
           />
-          <el-button
-            circle
-            text
-            :icon="theme.resolvedTheme === 'dark' ? Sunny : Moon"
-            class="header-icon-btn"
-            :title="theme.resolvedTheme === 'dark' ? '切换浅色主题' : '切换深色主题'"
-            @click="theme.cyclePreference()"
-          />
           <el-divider direction="vertical" class="header-divider" />
           <el-dropdown trigger="click" @command="onUserCommand" class="user-dropdown">
             <div class="user-info flex items-center gap-2">
@@ -184,11 +187,13 @@
 
       <!-- Main 内容区 -->
       <el-main class="main-custom">
-        <router-view v-slot="{ Component }">
-          <transition name="fade-slide" mode="out-in">
-            <component :is="Component" />
-          </transition>
-        </router-view>
+        <div class="main-inner">
+          <router-view v-slot="{ Component }">
+            <transition name="fade-slide" mode="out-in">
+              <component :is="Component" />
+            </transition>
+          </router-view>
+        </div>
       </el-main>
     </el-container>
 
@@ -202,7 +207,7 @@
     <el-dialog
       v-model="passwordDialogVisible"
       title="修改密码"
-      width="420px"
+      width="460px"
       :close-on-click-modal="false"
       class="password-dialog"
     >
@@ -250,10 +255,10 @@
 
 <script setup>
 /**
- * 控制台框架布局 — v2.0 UI 增强版。
+ * 控制台框架布局 — V2「暖阳工作台」。
  *
- * 左侧 Aside：分组的导航菜单 + 品牌 Logo + 主题切换。
- * 顶部 Header：面包屑导航 + 全局搜索 + 用户头像/退出。
+ * 左侧 Aside：品牌区 + 分组导航 + 底部账号。
+ * 顶部 Header：面包屑 + 全局搜索 + 用户头像/退出。
  * 右侧 Main：路由视图 + 过渡动画。
  */
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
@@ -261,17 +266,15 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Monitor, DataLine, Cpu, Document, Search, SwitchButton,
   VideoCamera, List, Bell, Share, ChatLineRound, ArrowDown, EditPen, MagicStick,
-  InfoFilled, Sunny, Moon, Menu,
+  InfoFilled, Menu,
 } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage, ElForm, ElFormItem, ElInput } from 'element-plus'
 import { logout, changePassword } from '@/api/auth'
 import { useAuth } from '@/store/auth'
-import { useTheme } from '@/store/theme'
 import GlobalSearchDialog from '@/components/GlobalSearchDialog.vue'
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
 
 const auth = useAuth()
-const theme = useTheme()
 const route = useRoute()
 const router = useRouter()
 const globalSearchRef = ref(null)
@@ -301,7 +304,7 @@ const passwordRules = {
   ],
 }
 
-const sidebarWidth = 220
+const sidebarWidth = 228
 
 // 小屏适配（V2.4-07）：窄屏下侧边栏浮层化，避免 375px 屏出现横向滚动
 const isMobileView = ref(false)
@@ -419,10 +422,6 @@ async function onLogout() {
 </script>
 
 <style scoped>
-.layout-root {
-  --sidebar-width: 220px;
-}
-
 /* ===== 侧边栏 ===== */
 .aside-custom {
   background: var(--bg-aside);
@@ -430,24 +429,34 @@ async function onLogout() {
   flex-direction: column;
   overflow: hidden;
   border-right: 1px solid var(--border-light);
+  padding: 18px 14px 14px;
 }
 
-/* Logo 区域 */
-.aside-logo {
-  height: var(--header-height);
-  padding: 0 16px;
-  border-bottom: 1px solid var(--border-light);
-  flex-shrink: 0;
+/* 品牌区 */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 8px 16px;
 }
-.logo-icon {
-  width: 36px;
-  height: 36px;
-  background: linear-gradient(135deg, var(--brand-600) 0%, var(--brand-500) 100%);
+.brand-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   color: white;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  background: linear-gradient(140deg, var(--brand-500) 0%, var(--brand-700) 100%);
+  box-shadow: 0 4px 10px rgba(232, 69, 44, 0.24);
 }
-.logo-text {
-  color: var(--text-primary);
+.brand-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.brand-sub {
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  line-height: 1.35;
 }
 
 /* 导航区域 */
@@ -456,15 +465,14 @@ async function onLogout() {
   padding: 0;
 }
 .nav-group {
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 .nav-group-title {
-  padding: 14px 24px 6px;
-  font-size: 13px;
+  padding: 12px 10px 4px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  color: var(--text-aside-muted);
+  letter-spacing: 0.08em;
+  color: var(--faint);
 }
 
 /* 导航图标 */
@@ -475,35 +483,26 @@ async function onLogout() {
   width: 20px;
   margin-right: 4px;
 }
-.el-menu-item {
-  height: 40px !important;
-  line-height: 40px !important;
-  padding: 0 20px !important;
-  margin: 2px 10px !important;
-  border-radius: var(--radius-md) !important;
-  font-size: 13.5px !important;
-  transition: all var(--transition-fast) !important;
+
+/* 侧栏底部账号 */
+.sidebar-foot {
+  margin-top: auto;
+  border-top: 1px solid var(--line-2);
+  padding: 12px 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.el-menu-item:hover {
-  background-color: var(--bg-aside-hover) !important;
-  color: var(--text-primary) !important;
+.av-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
 }
-.el-menu-item.is-active {
-  background: var(--bg-aside-active) !important;
-  color: var(--brand-700) !important;
-  font-weight: 600 !important;
-  box-shadow: none !important;
-  position: relative;
-}
-.el-menu-item.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  background: var(--brand-600);
-  border-radius: 0 3px 3px 0;
+.av-role {
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  line-height: 1.35;
 }
 
 /* ===== Header ===== */
@@ -511,11 +510,11 @@ async function onLogout() {
   background-color: var(--bg-header);
   border-bottom: 1px solid var(--border-header);
   height: var(--header-height) !important;
-  padding: 0 24px !important;
+  padding: 0 26px !important;
 }
 .breadcrumb :deep(.el-breadcrumb__inner) {
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 .breadcrumb :deep(.el-breadcrumb__inner a) {
   color: var(--text-muted);
@@ -550,7 +549,7 @@ async function onLogout() {
 .user-info {
   cursor: pointer;
   padding: 2px 8px 2px 4px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   transition: background var(--transition-fast);
 }
 .user-info:hover {
@@ -577,8 +576,11 @@ async function onLogout() {
 /* ===== Main ===== */
 .main-custom {
   background-color: var(--bg-main);
-  padding: 20px 24px !important;
+  padding: 20px 26px 36px !important;
   overflow-y: auto;
+}
+.main-inner {
+  max-width: 1480px;
 }
 
 /* ===== 小屏适配（V2.4-07） ===== */
@@ -617,7 +619,7 @@ async function onLogout() {
 
   /* 主内容在小屏去掉多余内边距 */
   .main-custom {
-    padding: 12px 12px !important;
+    padding: 14px 14px !important;
   }
 
   /* 页面级横向溢出兜底：任何子元素都不应把页面撑宽 */

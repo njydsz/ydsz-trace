@@ -1,9 +1,9 @@
 <template>
   <div class="anomaly-timeline">
     <!-- 时间范围切换 -->
-    <div class="flex items-center justify-between mb-3">
+    <div class="tl-toolbar">
       <div class="flex items-center gap-2">
-        <span class="text-sm text-muted">时间范围</span>
+        <span class="tl-label">时间范围</span>
         <el-radio-group v-model="rangeKey" size="small" @change="onRangeChange">
           <el-radio-button label="1h">近 1 小时</el-radio-button>
           <el-radio-button label="6h">近 6 小时</el-radio-button>
@@ -11,69 +11,69 @@
           <el-radio-button label="7d">近 7 天</el-radio-button>
         </el-radio-group>
       </div>
-      <div class="flex items-center gap-2 text-xs text-muted">
-        <span>误报 {{ stats.falsePositive }}</span>
-        <span>·</span>
-        <span>确认 {{ stats.truePositive }}</span>
-        <span>·</span>
-        <span>忽略 {{ stats.ignored }}</span>
+      <div class="tl-stats">
+        <span>误报 <b>{{ stats.falsePositive }}</b></span>
+        <span class="tl-sep">·</span>
+        <span>确认 <b>{{ stats.truePositive }}</b></span>
+        <span class="tl-sep">·</span>
+        <span>忽略 <b>{{ stats.ignored }}</b></span>
       </div>
     </div>
 
     <!-- 时间线主体 -->
-    <div v-loading="loading" class="relative">
-      <div v-if="!points.length" class="py-10 text-center text-sm text-muted">
+    <div v-loading="loading" class="tl-body">
+      <div v-if="!points.length" class="empty">
         该时间范围内暂无异常事件
       </div>
 
-      <div v-else class="relative pl-4 border-l-2 border-gray-200 dark:border-gray-700 space-y-4">
+      <div v-else class="tl">
+        <div class="tl-rail"></div>
         <div
           v-for="pt in points"
           :key="`${pt.time}-${pt.templateHash}`"
-          class="relative"
+          class="tl-item"
         >
           <!-- 时间线节点 -->
-          <span
-            class="absolute -left-[21px] top-1.5 w-3 h-3 rounded-full border-2"
-            :class="dotClass(pt.type)"
-          />
+          <span class="tl-dot" :class="dotClass(pt.type)"></span>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs text-muted font-mono">{{ formatTime(pt.time) }}</span>
-            <el-tag size="small" :type="tagType(pt.type)">{{ typeLabel(pt.type) }}</el-tag>
-            <span class="text-xs text-muted font-mono">{{ shortHash(pt.templateHash) }}</span>
-            <span class="text-xs text-muted">score {{ pt.score.toFixed(2) }}</span>
-            <span class="text-xs text-muted">
-              实际 {{ fmtNum(pt.actual) }} / 基线 {{ fmtNum(pt.baseline) }}
-            </span>
-          </div>
+          <div class="tl-card">
+            <div class="tl-head">
+              <span class="mono tl-time">{{ formatTime(pt.time) }}</span>
+              <el-tag size="small" :type="tagType(pt.type)">{{ typeLabel(pt.type) }}</el-tag>
+              <span class="mono tl-hash">{{ shortHash(pt.templateHash) }}</span>
+              <span class="tl-meta">score {{ pt.score.toFixed(2) }}</span>
+              <span class="tl-meta">
+                实际 {{ fmtNum(pt.actual) }} / 基线 {{ fmtNum(pt.baseline) }}
+              </span>
+            </div>
 
-          <p v-if="pt.description" class="mt-1 text-xs text-muted leading-relaxed">
-            {{ pt.description }}
-          </p>
+            <p v-if="pt.description" class="tl-desc">
+              {{ pt.description }}
+            </p>
 
-          <!-- 操作：下钻 + 反馈 -->
-          <div class="mt-1.5 flex items-center gap-2">
-            <el-button
-              size="small"
-              text
-              type="primary"
-              @click="onDrillDown(pt)"
-            >下钻原文</el-button>
-            <el-button
-              size="small"
-              text
-              type="warning"
-              :loading="feedbackBusy === feedbackKey(pt, 'false_positive')"
-              @click="onFeedback(pt, 'false_positive')"
-            >标记误报</el-button>
-            <el-button
-              size="small"
-              text
-              type="success"
-              :loading="feedbackBusy === feedbackKey(pt, 'true_positive')"
-              @click="onFeedback(pt, 'true_positive')"
-            >确认</el-button>
+            <!-- 操作：下钻 + 反馈 -->
+            <div class="tl-actions">
+              <el-button
+                size="small"
+                text
+                type="primary"
+                @click="onDrillDown(pt)"
+              >下钻原文</el-button>
+              <el-button
+                size="small"
+                text
+                type="warning"
+                :loading="feedbackBusy === feedbackKey(pt, 'false_positive')"
+                @click="onFeedback(pt, 'false_positive')"
+              >标记误报</el-button>
+              <el-button
+                size="small"
+                text
+                type="success"
+                :loading="feedbackBusy === feedbackKey(pt, 'true_positive')"
+                @click="onFeedback(pt, 'true_positive')"
+              >确认</el-button>
+            </div>
           </div>
         </div>
       </div>
@@ -127,9 +127,9 @@ function fmtNum(n) {
 }
 
 function dotClass(type) {
-  if (type === 'new') return 'bg-blue-500 border-blue-200'
-  if (type === 'disappear') return 'bg-gray-400 border-gray-200'
-  return 'bg-red-500 border-red-200'
+  if (type === 'new') return 'is-new'
+  if (type === 'disappear') return 'is-gray'
+  return 'is-danger'
 }
 
 function tagType(type) {
@@ -249,5 +249,108 @@ onMounted(() => {
 <style scoped>
 .anomaly-timeline {
   width: 100%;
+}
+
+/* ===== 工具条 ===== */
+.tl-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.tl-label {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.tl-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.tl-stats b {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.tl-sep {
+  color: var(--faint);
+}
+
+/* ===== 时间线 ===== */
+.tl-body {
+  min-height: 120px;
+}
+.tl {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 18px;
+}
+.tl-rail {
+  position: absolute;
+  left: 5px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.tl-item {
+  position: relative;
+}
+.tl-dot {
+  position: absolute;
+  left: -18px;
+  top: 18px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: var(--shadow-sm);
+}
+.tl-dot.is-new { background: var(--blue); }
+.tl-dot.is-gray { background: var(--gray-400); }
+.tl-dot.is-danger { background: var(--danger); }
+.tl-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+  padding: 12px 14px;
+}
+.tl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tl-time {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.tl-hash,
+.tl-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.tl-meta {
+  font-variant-numeric: tabular-nums;
+}
+.tl-desc {
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+.tl-actions {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

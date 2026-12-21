@@ -80,6 +80,9 @@ type TailConfig struct {
 	Level string
 	// FollowDuration 持续跟踪秒数(非正数表示无限)
 	FollowDuration int64
+	// StartOffset 起始读取偏移（字节）。0 表示从文件末尾开始（实时增量默认行为）；
+	// >0 时从指定偏移续读，用于 Agent 重启后的断点续采。
+	StartOffset int64
 }
 
 // DiscoveryEvent 目标变更事件。

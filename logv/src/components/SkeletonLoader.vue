@@ -1,16 +1,16 @@
 <template>
   <div class="skeleton-loader" role="status" aria-busy="true" aria-label="加载中" data-testid="skeleton-loader">
     <!-- table 类型：模拟表格行 -->
-    <div v-if="type === 'table'" class="space-y-3">
+    <div v-if="type === 'table'" class="sk-stack">
       <div
         v-for="i in count"
         :key="'row-' + i"
         class="flex items-center gap-3"
       >
-        <div class="skeleton-line h-4 w-1/4 rounded bg-gray-200 dark:bg-gray-300 animate-pulse" />
-        <div class="skeleton-line h-4 w-1/3 rounded bg-gray-200 dark:bg-gray-300 animate-pulse" style="animation-delay: 0.1s" />
-        <div class="skeleton-line h-4 w-1/6 rounded bg-gray-200 dark:bg-gray-300 animate-pulse" style="animation-delay: 0.2s" />
-        <div class="skeleton-line h-4 w-1/5 rounded bg-gray-200 dark:bg-gray-300 animate-pulse" style="animation-delay: 0.3s" />
+        <div class="skeleton-line h-4 w-1/4 rounded" />
+        <div class="skeleton-line h-4 w-1/3 rounded" />
+        <div class="skeleton-line h-4 w-1/6 rounded" />
+        <div class="skeleton-line h-4 w-1/5 rounded" />
       </div>
     </div>
 
@@ -19,21 +19,21 @@
       <div
         v-for="i in count"
         :key="'card-' + i"
-        class="space-y-3 rounded-xl bg-white dark:bg-gray-800 p-4 border border-gray-100 dark:border-gray-700"
+        class="sk-card"
       >
-        <div class="skeleton-line h-5 w-2/3 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
-        <div class="skeleton-line h-3 w-full rounded bg-gray-200 dark:bg-gray-700 animate-pulse" style="animation-delay: 0.1s" />
-        <div class="skeleton-line h-3 w-5/6 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" style="animation-delay: 0.2s" />
+        <div class="skeleton-line h-5 w-2/3 rounded" />
+        <div class="skeleton-line h-3 w-full rounded mt-3" />
+        <div class="skeleton-line h-3 w-5/6 rounded mt-2" />
       </div>
     </div>
 
     <!-- text 类型：模拟文本段落 -->
-    <div v-else-if="type === 'text'" class="space-y-2">
+    <div v-else-if="type === 'text'" class="sk-stack">
       <div
         v-for="i in count"
         :key="'text-' + i"
-        class="skeleton-line h-3 rounded bg-gray-200 dark:bg-gray-300 animate-pulse"
-        :style="{ width: (100 - (i * 8)) + '%', animationDelay: (i * 0.08) + 's' }"
+        class="skeleton-line h-3 rounded"
+        :style="{ width: (100 - (i * 8)) + '%' }"
       />
     </div>
 
@@ -42,33 +42,33 @@
       <div
         v-for="i in count"
         :key="'circle-' + i"
-        class="skeleton-line rounded-full bg-gray-200 dark:bg-gray-300 animate-pulse"
-        :style="{ width: '40px', height: '40px', animationDelay: (i * 0.1) + 's' }"
+        class="skeleton-line rounded-full"
+        :style="{ width: '40px', height: '40px' }"
       />
     </div>
 
     <!-- chart 类型：模拟图表区域 -->
-    <div v-else-if="type === 'chart'" class="space-y-3">
+    <div v-else-if="type === 'chart'" class="sk-stack">
       <!-- 图表区域模拟 -->
-      <div class="skeleton-box h-48 w-full rounded-lg bg-gray-200 dark:bg-gray-300 animate-pulse" />
+      <div class="skeleton-box h-48 w-full rounded-lg" />
       <!-- 图例模拟 -->
       <div class="flex items-center gap-4">
         <div
           v-for="i in 3"
           :key="'legend-' + i"
-          class="skeleton-line h-3 rounded bg-gray-200 dark:bg-gray-300 animate-pulse"
-          :style="{ width: (60 + i * 30) + 'px', animationDelay: (i * 0.15) + 's' }"
+          class="skeleton-line h-3 rounded"
+          :style="{ width: (60 + i * 30) + 'px' }"
         />
       </div>
     </div>
 
     <!-- 默认回退：text 类型 -->
-    <div v-else class="space-y-2">
+    <div v-else class="sk-stack">
       <div
         v-for="i in count"
         :key="'default-' + i"
-        class="skeleton-line h-3 rounded bg-gray-200 dark:bg-gray-300 animate-pulse"
-        :style="{ width: (100 - (i * 8)) + '%', animationDelay: (i * 0.08) + 's' }"
+        class="skeleton-line h-3 rounded"
+        :style="{ width: (100 - (i * 8)) + '%' }"
       />
     </div>
   </div>
@@ -78,8 +78,8 @@
 /**
  * SkeletonLoader — 通用骨架屏组件
  *
- * 使用 Tailwind CSS 的 animate-pulse + 灰阶背景实现脉动加载效果，
- * 支持五种骨架形态，主题友好（dark 模式自动适配）。
+ * 底色 var(--neutral-200) + shimmer 渐变（var(--gray-200) → #fff）实现脉动加载效果，
+ * 支持五种骨架形态。
  */
 defineProps({
   /** 骨架屏类型：table | card | text | circle | chart */
@@ -96,3 +96,47 @@ defineProps({
   },
 })
 </script>
+
+<style scoped>
+.skeleton-loader {
+  width: 100%;
+}
+.sk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sk-card {
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+.skeleton-line,
+.skeleton-box {
+  position: relative;
+  overflow: hidden;
+  background: var(--neutral-200);
+}
+.skeleton-line::after,
+.skeleton-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--gray-200) 25%, #fff 50%, var(--gray-200) 75%);
+  background-size: 200% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes sk-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line::after,
+  .skeleton-box::after {
+    animation: none;
+  }
+}
+</style>

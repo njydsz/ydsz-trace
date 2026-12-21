@@ -1,7 +1,7 @@
 <template>
   <div class="flex chat-msg-row" :class="role === 'user' ? 'justify-end' : 'justify-start'">
     <!-- 助手头像 -->
-    <div v-if="role === 'assistant'" class="chat-avatar chat-assistant-avatar flex items-center justify-center rounded-full">
+    <div v-if="role === 'assistant'" class="chat-avatar chat-assistant-avatar col-ico">
       <el-icon><Monitor /></el-icon>
     </div>
 
@@ -83,42 +83,46 @@ const bubbleClass = computed(() => {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: 15px;
   align-self: flex-end;
 }
 .chat-user-avatar {
-  background: linear-gradient(135deg, var(--brand-500), var(--brand-700));
-  color: white;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+  background: var(--line-2);
+  color: var(--ink-3);
 }
 .chat-assistant-avatar {
-  background: linear-gradient(135deg, #10b981, #059669);
-  color: white;
-  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.2);
+  border-radius: var(--radius-sm);
 }
 
 /* 气泡 */
 .chat-bubble {
   box-shadow: var(--shadow-sm);
-  transition: box-shadow var(--transition-fast);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
 }
 .chat-bubble:hover {
   box-shadow: var(--shadow-md);
 }
+/* 用户：白卡 + 描边右对齐 */
 .chat-bubble--user {
-  background: linear-gradient(135deg, var(--brand-600), var(--brand-700));
-  color: white;
-  border-radius: 18px 18px 4px 18px;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 10px 10px 4px 10px;
 }
+/* 助手：brand-50 底 + 墨色字，10px 圆角 */
 .chat-bubble--assistant {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  border: 1px solid var(--border-light);
-  border-radius: 18px 18px 18px 4px;
+  background: var(--brand-50);
+  color: var(--ink);
+  border-radius: 10px;
+}
+
+/* markdown 链接 */
+.chat-bubble :deep(a) {
+  color: var(--text-link);
 }
 
 .chat-timestamp {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--faint);
 }
 </style>

@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 )
@@ -150,7 +151,8 @@ func BuildTools(s *MCPServer) []MCPTool {
 				},
 			},
 			Handler: func(ctx context.Context, params map[string]interface{}) (interface{}, error) {
-				return callLogsAPI(ctx, s, http.MethodGet, "/logs/anomalies/timeline", params)
+				query := buildQuery(params, "timeRange", "itemId", "limit")
+				return callLogsAPI(ctx, s, http.MethodGet, "/logs/anomalies/timeline"+query, nil)
 			},
 		},
 		{
@@ -165,7 +167,8 @@ func BuildTools(s *MCPServer) []MCPTool {
 				},
 			},
 			Handler: func(ctx context.Context, params map[string]interface{}) (interface{}, error) {
-				return callLogsAPI(ctx, s, http.MethodGet, "/logs/templates/search", params)
+				query := buildQuery(params, "timeRange", "itemId", "limit", "topN")
+				return callLogsAPI(ctx, s, http.MethodGet, "/logs/patterns/top"+query, nil)
 			},
 		},
 		{
@@ -180,7 +183,7 @@ func BuildTools(s *MCPServer) []MCPTool {
 				},
 			},
 			Handler: func(ctx context.Context, params map[string]interface{}) (interface{}, error) {
-				return callLogsAPI(ctx, s, http.MethodGet, "/logs/templates/search", params)
+				return diffTimeWindow(ctx, s, params)
 			},
 		},
 		{
@@ -240,6 +243,10 @@ func callLogsAPI(ctx context.Context, s *MCPServer, method, path string, body in
 	}
 	// 标识 MCP 来源，便于服务端审计与排障。
 	req.Header.Set("X-MCP-Source", MCPServerName)
+	// 服务令牌：后端 routers.authBlockMiddleware 校验后注入中继身份（V2.1-05）。
+	if s.token != "" {
+		req.Header.Set("X-MCP-Token", s.token)
+	}
 
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -247,8 +254,8 @@ func callLogsAPI(ctx context.Context, s *MCPServer, method, path string, body in
 	}
 	defer func() {
 		if cerr := resp.Body.Close(); cerr != nil {
-			// 仅在调试时可见；关闭失败不影响结果。
-			_ = cerr
+			// 关闭失败仅记录日志（连接可能已断开，无法补救）。
+			log.Printf("[mcp] 关闭 %s 响应体失败: %v", path, cerr)
 		}
 	}()
 
@@ -292,6 +299,129 @@ func callLogsAPI(ctx context.Context, s *MCPServer, method, path string, body in
 		"data":    data,
 		"traceId": result.TraceID,
 	}, nil
+}
+
+// diffTimeWindow 对比两个时间窗的模板命中量，识别新增/消失/涨跌幅。
+//
+// 数据来自 /logs/patterns/top（t_pattern_stat 聚合），在 MCP 侧完成差值计算，
+// 避免后端为单一工具额外维护一套对比接口。
+func diffTimeWindow(ctx context.Context, s *MCPServer, params map[string]interface{}) (interface{}, error) {
+	currentWindow := stringParam(params, "currentWindow", "1h")
+	baselineWindow := stringParam(params, "baselineWindow", "24h")
+	topN := intParam(params, "topN", 10)
+
+	fetch := func(window string) (map[string]float64, map[string]string, []string, error) {
+		counts := make(map[string]float64)
+		samples := make(map[string]string)
+		order := make([]string, 0, topN)
+		query := buildQuery(map[string]interface{}{"timeRange": window, "limit": topN}, "timeRange", "limit")
+		res, err := callLogsAPI(ctx, s, http.MethodGet, "/logs/patterns/top"+query, nil)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		m, ok := res.(map[string]interface{})
+		if !ok {
+			return nil, nil, nil, fmt.Errorf("unexpected response type for window %s", window)
+		}
+		data, _ := m["data"].(map[string]interface{})
+		list, _ := data["list"].([]interface{})
+		for _, raw := range list {
+			item, ok := raw.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			hash, _ := item["templateHash"].(string)
+			if hash == "" {
+				continue
+			}
+			count, _ := item["count"].(float64)
+			sample, _ := item["sample"].(string)
+			counts[hash] = count
+			samples[hash] = sample
+			order = append(order, hash)
+		}
+		return counts, samples, order, nil
+	}
+
+	curCounts, curSamples, curOrder, err := fetch(currentWindow)
+	if err != nil {
+		return nil, fmt.Errorf("查询当前窗口失败: %w", err)
+	}
+	baseCounts, baseSamples, baseOrder, err := fetch(baselineWindow)
+	if err != nil {
+		return nil, fmt.Errorf("查询基线窗口失败: %w", err)
+	}
+
+	type row struct {
+		TemplateID    string  `json:"templateId"`
+		Sample        string  `json:"sample"`
+		CurrentCount  float64 `json:"currentCount"`
+		BaselineCount float64 `json:"baselineCount"`
+		Delta         float64 `json:"delta"`
+		Trend         string  `json:"trend"`
+	}
+	seen := make(map[string]bool, len(curOrder)+len(baseOrder))
+	rows := make([]row, 0, len(curOrder)+len(baseOrder))
+	appendRow := func(hash string, cur, base float64) {
+		if seen[hash] {
+			return
+		}
+		seen[hash] = true
+		trend := "unchanged"
+		switch {
+		case base == 0 && cur > 0:
+			trend = "new"
+		case cur == 0 && base > 0:
+			trend = "resolved"
+		case cur > base:
+			trend = "up"
+		case cur < base:
+			trend = "down"
+		}
+		sample := curSamples[hash]
+		if sample == "" {
+			sample = baseSamples[hash]
+		}
+		rows = append(rows, row{
+			TemplateID: hash, Sample: sample,
+			CurrentCount: cur, BaselineCount: base, Delta: cur - base, Trend: trend,
+		})
+	}
+	for _, hash := range curOrder {
+		appendRow(hash, curCounts[hash], baseCounts[hash])
+	}
+	for _, hash := range baseOrder {
+		appendRow(hash, curCounts[hash], baseCounts[hash])
+	}
+
+	return map[string]interface{}{
+		"currentWindow":  currentWindow,
+		"baselineWindow": baselineWindow,
+		"totalCompared":  len(rows),
+		"list":           rows,
+	}, nil
+}
+
+// stringParam 安全提取字符串参数，缺失或类型不符时返回 fallback。
+func stringParam(params map[string]interface{}, key, fallback string) string {
+	if v, ok := params[key].(string); ok && v != "" {
+		return v
+	}
+	return fallback
+}
+
+// intParam 安全提取数值参数，缺失或类型不符时返回 fallback。
+func intParam(params map[string]interface{}, key string, fallback int) int {
+	switch v := params[key].(type) {
+	case float64:
+		return int(v)
+	case int:
+		return v
+	case int64:
+		return int(v)
+	default:
+		return fallback
+	}
 }
 
 // buildQuery 从 params 中提取指定键构造 URL query 串（跳过空值）。

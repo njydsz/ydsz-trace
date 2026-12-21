@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"testing"
+
+	"ydsz-trace/logs/storage"
 )
 
 // TestEncodeSegmentColumns_Layout 验证列式编码的头部布局与偏移回填正确。
@@ -12,7 +14,7 @@ func TestEncodeSegmentColumns_Layout(t *testing.T) {
 	lv := []string{"ERROR", "WARN"}
 	msg := []string{"boom", "careful"}
 
-	blob := encodeSegmentColumns(ts, lv, msg)
+	blob := storage.EncodeSegmentColumns(ts, lv, msg)
 
 	if len(blob) < 33 {
 		t.Fatalf("blob too short: %d", len(blob))
@@ -20,8 +22,8 @@ func TestEncodeSegmentColumns_Layout(t *testing.T) {
 	if !bytes.HasPrefix(blob, []byte("YDSG")) {
 		t.Fatalf("magic mismatch: %q", blob[:4])
 	}
-	if blob[4] != segmentFormatVersion {
-		t.Fatalf("version mismatch: got %d want %d", blob[4], segmentFormatVersion)
+	if blob[4] != 1 { // segmentFormatVersion，定义于 storage 包
+		t.Fatalf("version mismatch: got %d want 1", blob[4])
 	}
 
 	rowCount := binary.BigEndian.Uint32(blob[5:9])
@@ -64,7 +66,7 @@ func TestEncodeSegmentColumns_Layout(t *testing.T) {
 
 // TestEncodeSegmentColumns_Empty 验证空列不 panic 且仍产出合法头部。
 func TestEncodeSegmentColumns_Empty(t *testing.T) {
-	blob := encodeSegmentColumns(nil, nil, nil)
+	blob := storage.EncodeSegmentColumns(nil, nil, nil)
 	if len(blob) != 33 {
 		t.Fatalf("empty blob len = %d want 33", len(blob))
 	}
@@ -103,28 +105,4 @@ func TestSegmentHour(t *testing.T) {
 	}
 }
 
-// TestEncodeStringColumn_RoundTripShape 验证列编码的长度前缀可逐条解析。
-func TestEncodeStringColumn_RoundTripShape(t *testing.T) {
-	values := []string{"", "a", "hello world", "中文测试"}
-	blob := encodeStringColumn(values)
-
-	off := 0
-	for i, want := range values {
-		if off+4 > len(blob) {
-			t.Fatalf("row %d: truncated length prefix", i)
-		}
-		l := int(binary.BigEndian.Uint32(blob[off : off+4]))
-		off += 4
-		if off+l > len(blob) {
-			t.Fatalf("row %d: truncated payload", i)
-		}
-		got := string(blob[off : off+l])
-		if got != want {
-			t.Errorf("row %d = %q want %q", i, got, want)
-		}
-		off += l
-	}
-	if off != len(blob) {
-		t.Errorf("trailing bytes: consumed %d of %d", off, len(blob))
-	}
-}
+// 列内 [len][bytes] 形状已由 storage 包的编解码 roundtrip 测试覆盖。

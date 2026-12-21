@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -78,20 +79,38 @@ func main() {
 	}
 
 	// ===== Source 初始化 =====
+	// 注意顺序（V2.1-08 修复）：必须先把「环境变量源 + 配置文件覆盖」全部解析完，
+	// 再启动位点落盘与常驻接收，否则这两者会绑定到被替换掉的旧源上，
+	// 造成新源的 offset/接收端口从未启动。
 	src, srcErr := source.CreateSourceFromEnv()
 	if srcErr != nil {
 		log.Fatalf("创建日志源失败: %v", srcErr)
 	}
 	activeSource = src
-	log.Printf("[source] 已激活: type=%s description=%s", src.Info().Type, src.Info().Description)
+
+	// 配置文件 source 覆盖（仅当未显式设置 YDSZ_LOG_SOURCE 时生效）
+	if cfgSource := cfg.String("source"); cfgSource != "" && os.Getenv("YDSZ_LOG_SOURCE") == "" {
+		src2, err2 := source.CreateSource(source.FactoryConfig{
+			Type:    source.SourceType(cfgSource),
+			Options: map[string]string{"root_dir": cfg.StringOr("logroot", "")},
+		})
+		if err2 != nil {
+			log.Printf("[source] 配置文件指定 source=%s 创建失败，保留环境变量源: %v", cfgSource, err2)
+		} else {
+			activeSource = src2
+			log.Printf("[source] 配置文件覆盖: type=%s", cfgSource)
+		}
+	}
+	log.Printf("[source] 已激活: type=%s description=%s",
+		activeSource.Info().Type, activeSource.Info().Description)
 
 	// 位点定期落盘（V2.2-08，FR-102）：内存位点每 30s 写一次磁盘，
 	// 保证 logc 重启后能断点续读，同时避免每行都写盘。
-	startOffsetFlusher(src)
+	startOffsetFlusher(activeSource)
 
 	// 常驻接收源（V2.2-10，FR-101）：syslog / HTTP push 需要提前监听端口，
 	// 否则检索请求到来时才开始接收会丢失数据。
-	startReceivingSources(src)
+	startReceivingSources(activeSource)
 
 	// 端侧资源护栏（V2.2-11，FR-105/106）：高流量时按比例采样低优先级日志，
 	// 内存超阈值时自动降级采样率，避免 Agent 影响业务进程。
@@ -101,18 +120,6 @@ func main() {
 	guardian.Start()
 	log.Printf("[perf] 采样率=%.2f 内存上限=%sMB（0 表示未配置）",
 		sampler.Rate(), os.Getenv("YDSZ_MAX_MEM_MB"))
-
-	// 若配置文件指定了 source
-	if cfgSource := cfg.String("source"); cfgSource != "" && os.Getenv("YDSZ_LOG_SOURCE") == "" {
-		src2, err2 := source.CreateSource(source.FactoryConfig{
-			Type:    source.SourceType(cfgSource),
-			Options: map[string]string{"root_dir": cfg.StringOr("logroot", "")},
-		})
-		if err2 == nil {
-			activeSource = src2
-			log.Printf("[source] 配置文件覆盖: type=%s", cfgSource)
-		}
-	}
 
 	// 注册鉴权密钥（与服务端 getRegisterKey 一致）
 	regKey := os.Getenv("YDSZ_REGISTER_KEY")
@@ -142,6 +149,8 @@ func main() {
 		Enabled:  envBool("YDSZ_SPOOL_ENABLED", true),
 		Capacity: spool.DefaultCapacity,
 		Path:     os.Getenv("YDSZ_SPOOL_PATH"),
+		// 磁盘水位上限（MB）：超出后自动压缩回收已消费空间；0 表示不限制。
+		MaxDiskBytes: int64(envInt("YDSZ_SPOOL_MAX_MB", 512)) * 1024 * 1024,
 	})
 	if spoolErr != nil {
 		log.Printf("[spool] 背压队列初始化失败: %v（降级为内存队列）", spoolErr)
@@ -169,6 +178,8 @@ func main() {
 	})
 	// P1-3：按服务端下发的 item 列表启动本地 tail 上报。
 	tailer := agentlink.NewTailer(activeSource, linkClient.SubmitBatch)
+	// 断点续采位点（V2.1-08）：默认落在配置 temppath / YDSZ_TEMP_PATH。
+	tailer.EnableOffsets(cfg.StringOr("temppath", os.Getenv("YDSZ_TEMP_PATH")))
 	tailer.Start()
 	linkClient.SetItemsHandler(func(specs []agentproto.ItemSpec) {
 		tailer.ApplyItems(specs)
@@ -341,6 +352,19 @@ func applyAgentConfig(cfg *agentproto.ConfigPush) {
 }
 
 // envBool 解析环境变量为布尔值（默认值兜底）。
+// envInt 读取整数环境变量，缺失或非法时返回默认值。
+func envInt(key string, def int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return def
+	}
+	return n
+}
+
 func envBool(key string, def bool) bool {
 	v := os.Getenv(key)
 	if v == "" {

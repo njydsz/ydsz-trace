@@ -20,6 +20,7 @@ import (
 	"time"
 
 	models "ydsz-trace/logs/models"
+	"ydsz-trace/pkg/mask"
 	"ydsz-trace/pkg/stats"
 )
 
@@ -224,14 +225,18 @@ func (a *ReasoningAgent) runReAct(ctx context.Context, query string, result *Rea
 			}
 		}
 
-		stepRecord.Observation = obsStr
+		// 外发/展示脱敏（V2.1-09）：工具结果会进入 LLM prompt 与前端证据，
+		// 统一在此收口脱敏，避免手机号/身份证/密钥等敏感信息外发。
+		safeObs := mask.MaskAll(obsStr)
+		stepRecord.Observation = safeObs
 		history[len(history)-1] = stepRecord
 
 		record := ToolCallRecord{
 			Step:          step,
 			Tool:          toolName,
 			Params:        stepRecord.Action.Params,
-			ResultSummary: truncateStr(obsStr, 200),
+			ResultSummary: truncateStr(safeObs, 200),
+			FullResult:    truncateStr(safeObs, maxToolFullResult),
 			DurationMs:    durationMs,
 			Success:       toolErr == nil,
 		}
@@ -252,10 +257,9 @@ func (a *ReasoningAgent) runReAct(ctx context.Context, query string, result *Rea
 	result.MaxSteps = a.maxSteps
 	result.TotalTokens = a.totalTokens
 
-	// 三段式报告与证据引用（V2.3-06，FR-904）
-	attachEvidenceAndReport(result)
-
-	// 达到最大步数：基于历史生成结论
+	// 达到最大步数：基于历史生成结论。
+	// 三段式报告与证据引用统一在 Run() 出口构造，避免此处 attach 后
+	// 被 synthesize 的结论覆盖而前后不一致。
 	a.synthesizeFromHistory(query, history, result)
 }
 
@@ -562,13 +566,64 @@ func collectEvidenceFromHistory(history []reactStep) []EvidenceSection {
 			}
 		}
 
-		// get_context 结果：提取 refLine + before/after lines
+		// search_logs 结果：逐行提取并保留行号（FR-904 结论可回溯原文）。
+		if lines, ok := obs["lines"].([]interface{}); ok {
+			for i, raw := range lines {
+				if i >= 20 {
+					break
+				}
+				line, ok := raw.(string)
+				if !ok || line == "" {
+					continue
+				}
+				evidence = append(evidence, EvidenceSection{
+					Template:   truncateStr(line, 120),
+					SampleLine: truncateStr(line, 200),
+					LineNo:     i + 1,
+					Source:     source,
+				})
+			}
+		}
+
+		// get_context 结果：按 beforeLines/refLine/afterLines 还原真实文件行号。
+		// ContextResult.BeforeLines 为 newest-first（[ref-1, ref-2, ...]），
+		// AfterLines 为正序（[ref+1, ...]），据此换算行号。
 		if refLine, ok := obs["refLine"].(string); ok && refLine != "" {
+			totalBefore := toInt(obs["totalBefore"], 0)
 			evidence = append(evidence, EvidenceSection{
 				Template:   truncateStr(refLine, 120),
 				SampleLine: truncateStr(refLine, 200),
+				LineNo:     totalBefore + 1,
 				Source:     source,
 			})
+			if befores, ok := obs["beforeLines"].([]interface{}); ok {
+				for i, raw := range befores {
+					line, ok := raw.(string)
+					if !ok || line == "" {
+						continue
+					}
+					evidence = append(evidence, EvidenceSection{
+						Template:   truncateStr(line, 120),
+						SampleLine: truncateStr(line, 200),
+						LineNo:     totalBefore - i,
+						Source:     source,
+					})
+				}
+			}
+			if afters, ok := obs["afterLines"].([]interface{}); ok {
+				for j, raw := range afters {
+					line, ok := raw.(string)
+					if !ok || line == "" {
+						continue
+					}
+					evidence = append(evidence, EvidenceSection{
+						Template:   truncateStr(line, 120),
+						SampleLine: truncateStr(line, 200),
+						LineNo:     totalBefore + j + 2,
+						Source:     source,
+					})
+				}
+			}
 		}
 	}
 	return evidence

@@ -37,7 +37,12 @@ type ConvAppendReq struct {
 	ToolCalls    string `json:"toolCalls"`
 	EvidenceRefs string `json:"evidenceRefs"`
 	TokenCount   int    `json:"tokenCount"`
+	// Meta 前端展示恢复用的结构化负载（JSON object 字符串，可选）。
+	Meta string `json:"meta"`
 }
+
+// maxConversationMetaBytes 单条消息 meta 负载上限，防止滥用导致库膨胀。
+const maxConversationMetaBytes = 64 * 1024
 
 // generateConvID 生成唯一会话 ID。
 func generateConvID() string {
@@ -184,6 +189,10 @@ func ConvAppend(c *gin.Context) {
 		api.Fail(c, api.CodeBadRequest, "convId/role/content 不能为空")
 		return
 	}
+	if len(req.Meta) > maxConversationMetaBytes {
+		api.Fail(c, api.CodeBadRequest, "meta 负载过大")
+		return
+	}
 
 	// 验证会话存在
 	conv, err := models.GetConversationByConvID(req.ConvID)
@@ -207,6 +216,7 @@ func ConvAppend(c *gin.Context) {
 		ToolCalls:    req.ToolCalls,
 		EvidenceRefs: req.EvidenceRefs,
 		TokenCount:   req.TokenCount,
+		Meta:         req.Meta,
 	}
 	if err := models.AppendMessage(msg); err != nil {
 		api.Fail(c, api.CodeServerError, "追加消息失败: "+err.Error())

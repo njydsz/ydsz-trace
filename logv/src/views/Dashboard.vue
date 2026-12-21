@@ -1,7 +1,27 @@
 <template>
   <div class="dashboard">
+    <!-- P1 驾驶舱页头 -->
+    <header class="ph mb-5">
+      <div class="ph-l">
+        <h1>日志驾驶舱</h1>
+        <div class="sub">
+          <span>AI 驱动的分布式日志排障定位平台</span>
+          <span class="sub-dot"></span>
+          <span>实时监控 · 异常检测 · 根因定位</span>
+        </div>
+      </div>
+      <div class="ph-r">
+        <el-button size="small" @click="go('/logs')">
+          <el-icon class="btn-ico"><Search /></el-icon>历史检索
+        </el-button>
+        <el-button size="small" type="primary" @click="go('/conversation')">
+          <el-icon class="btn-ico"><ChatLineRound /></el-icon>进入对话工作台
+        </el-button>
+      </div>
+    </header>
+
     <!-- 分时段欢迎问候条（含平台标语） -->
-    <div class="greeting-banner flex items-center gap-3 rounded-xl px-4 py-3 mb-4" data-testid="dashboard-greeting">
+    <div class="greeting-banner flex items-center gap-3 rounded-xl px-4 py-3 mb-6" data-testid="dashboard-greeting">
       <el-icon :size="20" class="greeting-icon">
         <component :is="greetingIcon" />
       </el-icon>
@@ -157,13 +177,25 @@ function onInsightLoaded() {
 </script>
 
 <style scoped>
-/* ===== 分时段问候横幅 ===== */
+/* ===== P1 页头 ===== */
+.sub-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: none;
+}
+.btn-ico {
+  margin-right: 4px;
+}
+
+/* ===== 分时段问候横幅（暖红语义） ===== */
 .greeting-banner {
-  background: linear-gradient(135deg, #eff6ff 0%, #e0f2fe 100%);
-  border: 1px solid #bfdbfe;
+  background: linear-gradient(135deg, var(--brand-50) 0%, var(--brand-100) 100%);
+  border: 1px solid var(--brand-200);
 }
 .greeting-banner .greeting-icon {
-  color: #2563eb;
+  color: var(--brand-600);
   flex-shrink: 0;
 }
 .greeting-main {
@@ -174,28 +206,28 @@ function onInsightLoaded() {
 }
 .greeting-text {
   font-size: 14px;
-  font-weight: 500;
-  color: #1e40af;
+  font-weight: 600;
+  color: var(--brand-700);
   line-height: 1.2;
 }
 .greeting-slogan {
   font-size: 12px;
-  color: #3b82f6;
+  color: var(--brand-600);
   line-height: 1.3;
 }
 .greeting-brand {
   font-size: 12px;
   font-weight: 600;
-  color: #1e40af;
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px solid #bfdbfe;
+  color: var(--brand-700);
+  background: #fff;
+  border: 1px solid var(--brand-200);
   border-radius: 8px;
   padding: 3px 10px;
   white-space: nowrap;
 }
 .greeting-time {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -208,7 +240,7 @@ function onInsightLoaded() {
   outline: none;
 }
 .quick-action:hover {
-  background: white;
+  background: #fff;
   border-color: var(--brand-200);
   box-shadow: var(--shadow-md);
   transform: translateY(-2px);
@@ -219,25 +251,25 @@ function onInsightLoaded() {
 .quick-action-icon {
   width: 44px;
   height: 44px;
-  color: white;
+  color: #fff;
 }
 .quick-action-icon--primary {
   background: linear-gradient(135deg, var(--brand-500), var(--brand-700));
 }
 .quick-action-icon--success {
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ok) 72%, #fff), var(--ok));
 }
 .quick-action-icon--info {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 72%, #fff), var(--blue));
 }
 .quick-action-icon--warning {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--warn) 72%, #fff), var(--warn));
 }
 .quick-action-icon--danger {
-  background: linear-gradient(135deg, #ef4444, #dc2626);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--danger) 72%, #fff), var(--danger));
 }
 .quick-action-icon--purple {
-  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--violet) 72%, #fff), var(--violet));
 }
 .quick-action-label {
   color: var(--text-secondary);

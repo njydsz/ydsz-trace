@@ -415,8 +415,12 @@ func (fs *FileSource) Tail(ctx context.Context, path string, cfg TailConfig, cal
 		return err
 	}
 
-	// Seek 到文件末尾
-	if _, err := f.Seek(0, io.SeekEnd); err != nil {
+	// 定位起始偏移：显式 StartOffset 优先（断点续采），否则从文件末尾开始。
+	if cfg.StartOffset > 0 {
+		if _, err := f.Seek(cfg.StartOffset, io.SeekStart); err != nil {
+			return fmt.Errorf("seek 指定偏移失败: %w", err)
+		}
+	} else if _, err := f.Seek(0, io.SeekEnd); err != nil {
 		return fmt.Errorf("seek 文件末尾失败: %w", err)
 	}
 

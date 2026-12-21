@@ -1,18 +1,15 @@
 <template>
-  <el-card shadow="never" class="query-result-card">
-    <div class="flex items-center justify-between mb-2">
-      <span class="text-sm font-medium text-gray-700 dark:text-gray-200">
-        {{ title }}
+  <div class="result-card">
+    <div class="rc-head">
+      <span class="rc-title">{{ title }}</span>
+      <span v-if="subtitle" class="rc-hint">{{ subtitle }}</span>
+      <span class="pill" :class="Number(count) > 0 ? 'p-green' : 'p-gray'">
+        <span class="d"></span>{{ Number(count) > 0 ? '命中' : '无结果' }}
       </span>
-      <span v-if="subtitle" class="text-xs text-gray-400">{{ subtitle }}</span>
     </div>
-    <div class="text-2xl font-bold text-primary">
-      {{ count }}
-    </div>
-    <div v-if="details" class="mt-2 text-xs text-gray-500">
-      {{ details }}
-    </div>
-  </el-card>
+    <div class="rc-value num">{{ count }}</div>
+    <div v-if="details" class="rc-details">{{ details }}</div>
+  </div>
 </template>
 
 <script setup>
@@ -28,7 +25,50 @@ defineProps({
 </script>
 
 <style scoped>
-.query-result-card {
-  border-radius: 8px;
+.result-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 12px 14px;
+}
+.rc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.rc-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+  letter-spacing: -0.1px;
+  white-space: nowrap;
+}
+.rc-hint {
+  font-size: 11.5px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.rc-head .pill {
+  margin-left: auto;
+  flex: none;
+}
+.rc-value {
+  margin-top: 8px;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.rc-details {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--faint);
 }
 </style>

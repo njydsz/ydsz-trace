@@ -20,7 +20,7 @@
 
 SHELL := /bin/sh
 GO    ?= go
-PKG   ?= pkg logs logc
+PKG   ?= pkg logs logc mcp
 
 .PHONY: all build test lint clean fmt release
 
@@ -32,9 +32,13 @@ deps:
 	@cd pkg && $(GO) mod download 2>/dev/null || true
 	@cd logs && $(GO) mod download 2>/dev/null || true
 	@cd logc && $(GO) mod download 2>/dev/null || true
+	@cd mcp && $(GO) mod download 2>/dev/null || true
 
 # ==================== Build ====================
-build: build-pkg build-logs build-logc
+build: build-pkg build-logs build-logc build-mcp
+
+build-mcp:
+	cd mcp && $(GO) build ./...
 
 build-pkg:
 	cd pkg && $(GO) build ./...
@@ -46,7 +50,10 @@ build-logc:
 	cd logc && $(GO) build -o ../bin/logc ./...
 
 # ==================== Test ====================
-test: test-pkg test-logs test-logc
+test: test-pkg test-logs test-logc test-mcp
+
+test-mcp:
+	cd mcp && $(GO) test -race ./...
 
 test-pkg:
 	cd pkg && $(GO) test -race -cover ./...
@@ -64,16 +71,18 @@ test-verbose:
 	done
 
 # ==================== Lint / Format ====================
+# lint 失败必须阻断（V2.1-10）：不再用 `|| true` 吞掉检查错误。
+# golangci-lint 缺失时退化为 go vet；两者任一失败即目标失败。
 lint:
 	@if command -v golangci-lint >/dev/null 2>&1; then \
 		echo "=== Running golangci-lint ==="; \
-		golangci-lint run --timeout 5m ./pkg/... ./logs/... ./logc/... 2>&1 || true; \
+		golangci-lint run --timeout 5m ./pkg/... ./logs/... ./logc/... ./mcp/...; \
 	else \
 		echo "=== golangci-lint not found, falling back to go vet ==="; \
 	fi
 	@for m in $(PKG); do \
 		echo "=== Vetting $$m ==="; \
-		cd $$m && $(GO) vet ./... 2>&1 || true; cd ..; \
+		cd $$m && $(GO) vet ./...; cd ..; \
 	done
 
 lint-install:

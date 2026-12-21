@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"sync"
 	"time"
 
@@ -44,6 +45,9 @@ type Tailer struct {
 	batchInterval time.Duration
 	// maxBatchLines 单批最大行数。
 	maxBatchLines int
+
+	// offsets 跟踪位点持久化（V2.1-08）；nil 表示不启用。
+	offsets *TailOffsetStore
 }
 
 // NewTailer 创建 Tailer。
@@ -57,6 +61,40 @@ func NewTailer(src source.Source, submit func(batch *agentlink.LogBatch)) *Taile
 		batchInterval:  2 * time.Second,
 		maxBatchLines:  500,
 	}
+}
+
+// EnableOffsets 启用位点持久化（V2.1-08，断点续采）。
+//
+// dir 为空时使用 temp/logc；加载失败仅记录日志（退化为从文件末尾开始）。
+func (t *Tailer) EnableOffsets(dir string) {
+	s, err := NewTailOffsetStore(dir)
+	if err != nil {
+		log.Printf("[tailer] 位点存储初始化失败，禁用断点续采: %v", err)
+		return
+	}
+	t.mu.Lock()
+	t.offsets = s
+	t.mu.Unlock()
+	log.Printf("[tailer] 位点存储已启用: %s", s.path)
+}
+
+// offsetStore 返回位点存储（可能为 nil）。
+func (t *Tailer) offsetStore() *TailOffsetStore {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.offsets
+}
+
+// offsetKey 生成位点键：item ID + 当日文件路径（跨天自然区分）。
+func offsetKey(itemID int64, filePath string) string {
+	return fmt.Sprintf("%d|%s", itemID, filePath)
+}
+
+// currentConsumed 线程安全读取已消费字节数。
+func currentConsumed(mu *sync.Mutex, v *int64) int64 {
+	mu.Lock()
+	defer mu.Unlock()
+	return *v
 }
 
 // Start 启动 Tailer。
@@ -126,7 +164,42 @@ func (t *Tailer) ApplyItems(specs []agentlink.ItemSpec) {
 
 // tailOne 跟踪单个文件并把新增行批量上报。
 func (t *Tailer) tailOne(ctx context.Context, item *TailingItem) {
-	cfg := source.TailConfig{}
+	key := offsetKey(item.Spec.ItemID, item.FilePath)
+
+	// 已消费字节数（供位点推进），callback 与落盘协程共享，需加锁。
+	var (
+		consumed   int64
+		consumedMu sync.Mutex
+	)
+
+	// 断点续采（V2.1-08）：读取上次落盘的偏移；文件已截断/轮换时丢弃旧位点。
+	var resumeOffset int64
+	if offs := t.offsetStore(); offs != nil {
+		if fi, statErr := os.Stat(item.FilePath); statErr == nil {
+			if off, ok := offs.Get(key, fi.Size()); ok {
+				resumeOffset = off
+				log.Printf("[tailer] item=%d 从断点续采 offset=%d size=%d", item.Spec.ItemID, off, fi.Size())
+			}
+		}
+	}
+	cfg := source.TailConfig{StartOffset: resumeOffset}
+
+	// 退出前最后一次落盘，保证重启后从最近位置续采。
+	defer func() {
+		offs := t.offsetStore()
+		if offs == nil {
+			return
+		}
+		offset := resumeOffset + currentConsumed(&consumedMu, &consumed)
+		size := offset
+		if fi, statErr := os.Stat(item.FilePath); statErr == nil {
+			size = fi.Size()
+		}
+		offs.Update(key, item.FilePath, offset, size)
+		if saveErr := offs.Save(); saveErr != nil {
+			log.Printf("[tailer] item=%d 位点落盘失败: %v", item.Spec.ItemID, saveErr)
+		}
+	}()
 
 	// 攒批缓冲：把 callback 收到的行先攒起来，按时间窗口批量提交。
 	buf := make([]string, 0, t.maxBatchLines)
@@ -172,6 +245,11 @@ func (t *Tailer) tailOne(ctx context.Context, item *TailingItem) {
 	}()
 
 	callback := func(line string) error {
+		// 统计消费字节数（行内容 + 1 个换行符）用于位点推进。
+		consumedMu.Lock()
+		consumed += int64(len(line)) + 1
+		consumedMu.Unlock()
+
 		mu.Lock()
 		buf = append(buf, line)
 		shouldFlush := len(buf) >= t.maxBatchLines
@@ -180,6 +258,35 @@ func (t *Tailer) tailOne(ctx context.Context, item *TailingItem) {
 			flush()
 		}
 		return nil
+	}
+
+	// 定期落盘位点（10s），降低崩溃时的重复区间。
+	offs := t.offsetStore()
+	if offs != nil {
+		persistDone := make(chan struct{})
+		defer close(persistDone)
+		go func() {
+			ticker := time.NewTicker(10 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-persistDone:
+					return
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					offset := resumeOffset + currentConsumed(&consumedMu, &consumed)
+					size := offset
+					if fi, statErr := os.Stat(item.FilePath); statErr == nil {
+						size = fi.Size()
+					}
+					offs.Update(key, item.FilePath, offset, size)
+					if saveErr := offs.Save(); saveErr != nil {
+						log.Printf("[tailer] item=%d 周期位点落盘失败: %v", item.Spec.ItemID, saveErr)
+					}
+				}
+			}
+		}()
 	}
 
 	if err := t.src.Tail(ctx, item.FilePath, cfg, callback); err != nil {

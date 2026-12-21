@@ -1,59 +1,57 @@
 <template>
   <div
     v-if="visible"
-    class="absolute left-0 top-full mt-1 w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl z-50 max-h-80 overflow-y-auto"
+    class="sh-panel"
     data-testid="search-history-dropdown-panel"
   >
     <!-- 收藏列表 -->
-    <div v-if="store.favorites.length > 0" class="border-b border-gray-100 dark:border-gray-700 p-2">
-      <div class="text-xs font-semibold text-gray-400 px-2 mb-1">收藏</div>
+    <div v-if="store.favorites.length > 0" class="sh-sec">
+      <div class="sh-group">收藏</div>
       <div
         v-for="(fav, idx) in store.favorites"
         :key="'fav-' + idx"
-        class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer group"
+        class="sh-item"
         @click="handleSelect(fav)"
       >
-        <el-icon class="text-yellow-500 flex-shrink-0" @click.stop="handleUnfavorite(fav)"><Star /></el-icon>
-        <span class="flex-1 truncate text-sm text-gray-700 dark:text-gray-200">{{ fav.name || fav.query }}</span>
-        <span class="text-xs text-gray-400 flex-shrink-0">
+        <el-icon class="sh-ico ic-star flex-shrink-0" @click.stop="handleUnfavorite(fav)"><Star /></el-icon>
+        <span class="sh-q mono">{{ fav.name || fav.query }}</span>
+        <span class="sh-meta">
           {{ fav.params?.itemName || fav.params?.item || '' }}
         </span>
       </div>
     </div>
 
     <!-- 历史列表 -->
-    <div class="p-2">
-      <div class="flex items-center justify-between px-2 mb-1">
-        <span class="text-xs font-semibold text-gray-400">搜索历史</span>
+    <div class="sh-sec">
+      <div class="sh-group-row">
+        <span class="sh-group">搜索历史</span>
         <button
           v-if="store.history.length > 0"
-          class="text-xs text-gray-400 hover:text-red-500"
+          class="t-act red sh-clear"
           @click="handleClear"
         >
           清空
         </button>
       </div>
-      <div v-if="store.history.length === 0" class="text-center text-sm text-gray-400 py-4">
-        暂无搜索历史
-      </div>
+      <div v-if="store.history.length === 0" class="sh-empty">暂无搜索历史</div>
       <div
         v-for="entry in store.history"
         :key="entry.query + entry.timestamp"
-        class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer group"
+        class="sh-item"
         @click="handleSelect(entry)"
       >
-        <el-icon class="text-gray-400 flex-shrink-0"><Clock /></el-icon>
-        <span class="flex-1 truncate text-sm text-gray-700 dark:text-gray-200">
+        <el-icon class="sh-ico ic-clock flex-shrink-0"><Clock /></el-icon>
+        <span class="sh-q mono">
           {{ entry.query }}
-          <span v-if="entry.params?.itemName" class="text-xs text-gray-400 ml-1">{{ entry.params.itemName }}</span>
+          <span v-if="entry.params?.itemName" class="sh-sub">{{ entry.params.itemName }}</span>
         </span>
-        <span v-if="entry.hitCount" class="text-xs text-gray-400 flex-shrink-0">{{ entry.hitCount }} 条</span>
+        <span v-if="entry.hitCount" class="sh-meta num">{{ entry.hitCount }} 条</span>
         <el-icon
-          class="text-gray-300 dark:text-gray-500 hover:text-yellow-500 opacity-0 group-hover:opacity-100 flex-shrink-0"
+          class="sh-op ic-star flex-shrink-0"
           @click.stop="handleFavorite(entry)"
         ><Star /></el-icon>
         <el-icon
-          class="text-gray-300 dark:text-gray-500 hover:text-red-500 opacity-0 group-hover:opacity-100 flex-shrink-0"
+          class="sh-op ic-close flex-shrink-0"
           @click.stop="handleRemove(entry)"
         ><Close /></el-icon>
       </div>
@@ -113,7 +111,92 @@ defineExpose({ show, hide })
 </script>
 
 <style scoped>
-.z-50 {
+.sh-panel {
+  position: absolute;
+  left: 0;
+  top: 100%;
   z-index: 50;
+  width: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 4px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+.sh-sec + .sh-sec {
+  border-top: 1px solid var(--line-2);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.sh-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  margin-bottom: 4px;
+}
+.sh-group {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.sh-clear {
+  font-size: 12px;
+}
+.sh-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.sh-item:hover {
+  background: var(--bg-aside-hover);
+}
+.sh-ico {
+  font-size: 14px;
+}
+.sh-q {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+.sh-sub {
+  margin-left: 6px;
+  font-family: var(--font);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.sh-meta {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.sh-op {
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+.sh-item:hover .sh-op {
+  opacity: 1;
+}
+.ic-star { color: var(--warn); }
+.ic-clock { color: var(--faint); }
+.ic-close { color: var(--faint); }
+.sh-item:hover .ic-close:hover { color: var(--danger); }
+.sh-empty {
+  padding: 16px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--faint);
 }
 </style>

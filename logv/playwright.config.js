@@ -1,3 +1,4 @@
+/* global process */
 // Playwright E2E 测试配置
 //
 // 说明：本仓库 Vite 开发服务器实际运行在 127.0.0.1:2022（见 vite.config.js）。

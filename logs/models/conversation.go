@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 )
 
@@ -36,7 +37,9 @@ type TConversationMsg struct {
 	ToolCalls    string `json:"toolCalls" db:"tool_calls"`      // JSON array
 	EvidenceRefs string `json:"evidenceRefs" db:"evidence_refs"` // JSON array
 	TokenCount   int    `json:"tokenCount" db:"token_count"`
-	CreatedTime  string `json:"createdTime" db:"created_time"`
+	// Meta 前端展示所需的结构化负载（JSON object），如检索结果行/解释卡。
+	Meta        string `json:"meta" db:"meta"`
+	CreatedTime string `json:"createdTime" db:"created_time"`
 }
 
 // conversationSchema 建表 DDL（幂等）。
@@ -65,6 +68,7 @@ CREATE TABLE IF NOT EXISTS t_conversation_msg (
     tool_calls    TEXT    DEFAULT '[]',
     evidence_refs TEXT    DEFAULT '[]',
     token_count   INTEGER DEFAULT 0,
+    meta          TEXT    DEFAULT '{}',
     created_time  TEXT    DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_conv_msg_conv ON t_conversation_msg(conv_id);
@@ -78,6 +82,22 @@ func CreateConversationTable() error {
 	}
 	if _, err := DB.Exec(conversationSchema); err != nil {
 		return fmt.Errorf("CreateConversationTable failed: %w", err)
+	}
+	// 兼容旧库：CREATE TABLE IF NOT EXISTS 不会补列，显式 ensure meta 列。
+	if err := ensureConversationMsgMeta(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ensureConversationMsgMeta 为 t_conversation_msg 补充 meta 列（幂等）。
+//
+// 旧库已存在该表时，CREATE TABLE IF NOT EXISTS 不会新增列；
+// 这里显式 ALTER，忽略「列已存在 / 表不存在」两类可重入错误。
+func ensureConversationMsgMeta() error {
+	_, err := DB.Exec(`ALTER TABLE t_conversation_msg ADD COLUMN meta TEXT DEFAULT '{}'`)
+	if err != nil && !strings.Contains(err.Error(), "duplicate column") && !strings.Contains(err.Error(), "no such table") {
+		return fmt.Errorf("ensure t_conversation_msg.meta failed: %w", err)
 	}
 	return nil
 }
@@ -214,12 +234,15 @@ func AppendMessage(msg *TConversationMsg) error {
 	if msg.EvidenceRefs == "" {
 		msg.EvidenceRefs = "[]"
 	}
+	if msg.Meta == "" {
+		msg.Meta = "{}"
+	}
 
 	res, err := DB.Exec(`INSERT INTO t_conversation_msg
-		(conv_id, turn, role, content, tool_calls, evidence_refs, token_count, created_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		(conv_id, turn, role, content, tool_calls, evidence_refs, token_count, meta, created_time)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		msg.ConvId, msg.Turn, msg.Role, msg.Content,
-		msg.ToolCalls, msg.EvidenceRefs, msg.TokenCount, msg.CreatedTime)
+		msg.ToolCalls, msg.EvidenceRefs, msg.TokenCount, msg.Meta, msg.CreatedTime)
 	if err != nil {
 		return fmt.Errorf("AppendMessage failed: %w", err)
 	}
@@ -235,7 +258,7 @@ func AppendMessage(msg *TConversationMsg) error {
 func GetMessagesByConvID(convID string) ([]TConversationMsg, error) {
 	var msgs []TConversationMsg
 	if err := DB.Select(&msgs,
-		`SELECT id, conv_id, turn, role, content, tool_calls, evidence_refs, token_count, created_time
+		`SELECT id, conv_id, turn, role, content, tool_calls, evidence_refs, token_count, meta, created_time
 		 FROM t_conversation_msg WHERE conv_id = ? ORDER BY turn ASC`, convID); err != nil {
 		return nil, fmt.Errorf("GetMessagesByConvID failed: %w", err)
 	}

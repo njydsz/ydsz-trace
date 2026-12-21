@@ -11,6 +11,7 @@
 package routers
 
 import (
+	"crypto/subtle"
 	"net/url"
 	"os"
 	"regexp"
@@ -145,6 +146,10 @@ func SetupRouter(cfg *config.Config, sessionMgr *session.Manager) *gin.Engine {
 	// V2.2-05 渠道清单与连通性测试
 	r.GET("/logs/alerts/channels", alert.ListChannels)
 	r.GET("/logs/templates/search", logs.SearchTemplates)
+	// V2.2-08 模板频率排行（MCP list_templates / 噪音排行数据源）
+	r.GET("/logs/patterns/top", logs.TopTemplates)
+	// V2.1-02 列式段读取（按模板下钻原文，命中本地段存储）
+	r.GET("/logs/segments/read", logs.SegmentRead)
 
 	// V2.2 异常反馈闭环 / 静默窗口 / 异常时间线（FR-806 / FR-807）
 	r.GET("/logs/anomalies/timeline", alert.AnomalyTimeline)
@@ -362,6 +367,18 @@ var publicPaths = map[string]bool{
 // （回落到 NoRoute handler），因此改为在 r.Use() 上应用路径感知的鉴权中间件。
 func authBlockMiddleware(c *gin.Context) {
 	if publicPaths[c.Request.URL.Path] {
+		c.Next()
+		return
+	}
+
+	// MCP 中继鉴权：MCP Server 以服务令牌调用后端（非浏览器场景）。
+	// 令牌通过 YDSZ_MCP_TOKEN 与 MCP Server 共享；校验通过后注入服务身份，
+	// 并跳过 CSRF（机器调用无 Cookie，CSRF 不适用）。
+	// 注意：持有该令牌等价于管理员权限，必须使用强随机值且仅在受信网络内使用。
+	if mcpToken := os.Getenv("YDSZ_MCP_TOKEN"); mcpToken != "" &&
+		subtle.ConstantTimeCompare([]byte(c.GetHeader("X-MCP-Token")), []byte(mcpToken)) == 1 {
+		session.Set(c, "username", "mcp-relay")
+		session.Set(c, "role", pkgauth.RoleAdmin.String())
 		c.Next()
 		return
 	}

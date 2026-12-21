@@ -61,6 +61,10 @@ type Pipeline struct {
 	// nil 时不启用缓冲（直接丢弃失败批次并记录日志）。
 	spool *SpoolBuffer
 
+	// embeddingInvalidator 向量写入成功后的回调（如使 HNSW 缓存失效）。
+	// nil 时不回调；由 main 装配，避免 pipeline 反向依赖 controllers。
+	embeddingInvalidator func()
+
 	mu        sync.Mutex
 	isRunning bool
 	stopCh    chan struct{}
@@ -93,6 +97,15 @@ func New(embedder embedding.Embedder, modelVersion string) *Pipeline {
 	}
 
 	return p
+}
+
+// SetEmbeddingInvalidator 设置向量写入成功后的回调。
+//
+// 典型用途：通知语义检索层使 HNSW 索引缓存失效，保证新模板立即可查。
+func (p *Pipeline) SetEmbeddingInvalidator(fn func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.embeddingInvalidator = fn
 }
 
 // Start 启动后台管线 goroutine。
@@ -405,7 +418,7 @@ func (p *Pipeline) writeSegment(ctx context.Context, item *models.TItem, date st
 		default:
 		}
 
-		payload := encodeSegmentColumns(agg.timestamps, agg.levels, agg.messages)
+		payload := storage.EncodeSegmentColumns(agg.timestamps, agg.levels, agg.messages)
 
 		seg := &models.TLogSegment{
 			ItemId:     item.Id,
@@ -491,69 +504,15 @@ func anomalyTypeOf(ev stats.AnomalyEvent) models.AnomalyType {
 	return models.AnomalySpike
 }
 
-// segmentFormatVersion 列式段格式版本号。
-const segmentFormatVersion = byte(1)
+// 列式段编解码统一由 storage 包负责（EncodeSegmentColumns / DecodeSegmentColumns），
+// 避免写入侧与读取侧格式分叉。
 
-// encodeSegmentColumns 将三列数据编码为列式字节流。
-//
-// 布局：[magic(4B)][version(1B)][rowCount(4B)]
-//
-//	[tsCount(4B)][tsOff(4B)][lvCount(4B)][lvOff(4B)][msgCount(4B)][msgOff(4B)]
-//	[tsBlob][lvBlob][msgBlob]
-//
-// 每个 blob 内部为重复的 [len(4B)][bytes] 记录。
-func encodeSegmentColumns(timestamps, levels, messages []string) []byte {
-	tsBlob := encodeStringColumn(timestamps)
-	lvBlob := encodeStringColumn(levels)
-	msgBlob := encodeStringColumn(messages)
+// maxSampleEmbeddingsPerBatch 单批最多写入的样本向量数，控制推理成本。
+const maxSampleEmbeddingsPerBatch = 50
 
-	const headerSize = 33 // magic(4) + version(1) + rowCount(4) + 6*uint32(24)
-
-	header := make([]byte, 0, headerSize+len(tsBlob)+len(lvBlob)+len(msgBlob))
-	header = append(header, 'Y', 'D', 'S', 'G')
-	header = append(header, segmentFormatVersion)
-	header = append(header, u32(uint32(len(messages)))...)
-	header = append(header, make([]byte, 24)...) // 占位 3 组 (count, offset)
-
-	blob := header
-	blob = append(blob, tsBlob...)
-	blob = append(blob, lvBlob...)
-	blob = append(blob, msgBlob...)
-
-	putU32(blob[9:], uint32(len(timestamps)))
-	putU32(blob[13:], uint32(headerSize))
-	putU32(blob[17:], uint32(len(levels)))
-	putU32(blob[21:], uint32(headerSize+len(tsBlob)))
-	putU32(blob[25:], uint32(len(messages)))
-	putU32(blob[29:], uint32(headerSize+len(tsBlob)+len(lvBlob)))
-
-	return blob
-}
-
-// encodeStringColumn 将字符串列编码为 [len(4B)][bytes] 重复序列。
-func encodeStringColumn(values []string) []byte {
-	out := make([]byte, 0, len(values)*8)
-	for _, v := range values {
-		out = append(out, u32(uint32(len(v)))...)
-		out = append(out, v...)
-	}
-	return out
-}
-
-// u32 将 uint32 编码为大端 4 字节。
-func u32(v uint32) []byte {
-	return []byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}
-}
-
-// putU32 以大端写入 uint32 到 dst（dst 长度须 >= 4）。
-func putU32(dst []byte, v uint32) {
-	dst[0] = byte(v >> 24)
-	dst[1] = byte(v >> 16)
-	dst[2] = byte(v >> 8)
-	dst[3] = byte(v)
-}
 func (p *Pipeline) embedTemplates(ctx context.Context, templates []*models.TLogTemplate) {
-	items := make([]models.EmbeddingWriteItem, 0, len(templates))
+	items := make([]models.EmbeddingWriteItem, 0, len(templates)*2)
+	sampleCount := 0
 	for _, tmpl := range templates {
 		select {
 		case <-ctx.Done():
@@ -572,12 +531,40 @@ func (p *Pipeline) embedTemplates(ctx context.Context, templates []*models.TLogT
 			ModelVersion: p.modelVersion,
 			Vector:       vec,
 		})
+
+		// 样本级向量：为「找相似」提供行级语义召回能力（FR-602）。
+		// 每模板最多一条样本，目标 ID 加 "#sample" 后缀与模板区分。
+		if tmpl.SampleLine == "" || sampleCount >= maxSampleEmbeddingsPerBatch {
+			continue
+		}
+		svec, serr := p.embedder.Embed(ctx, tmpl.SampleLine)
+		if serr != nil {
+			log.Printf("[pipeline] embed 样本失败 %s: %v", tmpl.TemplateId, serr)
+			continue
+		}
+		items = append(items, models.EmbeddingWriteItem{
+			TargetType:   "sample",
+			TargetID:     tmpl.TemplateId + "#sample",
+			ModelVersion: p.modelVersion,
+			Vector:       svec,
+		})
+		sampleCount++
 	}
 
-	if len(items) > 0 {
-		if err := models.BatchStoreEmbeddings(items); err != nil {
-			log.Printf("[pipeline] 向量批量写入失败: %v", err)
-		}
+	if len(items) == 0 {
+		return
+	}
+	if err := models.BatchStoreEmbeddings(items); err != nil {
+		log.Printf("[pipeline] 向量批量写入失败: %v", err)
+		return
+	}
+
+	// 写入成功后使查询侧缓存失效，保证新向量下一次检索即可见。
+	p.mu.Lock()
+	invalidator := p.embeddingInvalidator
+	p.mu.Unlock()
+	if invalidator != nil {
+		invalidator()
 	}
 }
 

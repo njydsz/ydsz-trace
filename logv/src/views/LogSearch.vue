@@ -1,19 +1,19 @@
 <template>
   <div class="logs-page">
-    <!-- 统一页面头部 -->
-    <div class="page-header mb-5">
-      <h2 class="page-header__title" data-testid="log-search-title">
-        <span class="page-header__icon" style="background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);">
-          <el-icon :size="18"><Search /></el-icon>
-        </span>
-        历史日志检索
-      </h2>
-      <p class="page-header__subtitle" data-testid="log-search-subtitle">选择客户端与日志项，跨节点检索日志</p>
+    <!-- 页头 -->
+    <div class="page-head">
+      <div class="ph-l">
+        <h2 data-testid="log-search-title">历史日志检索</h2>
+        <p class="desc" data-testid="log-search-subtitle">选择客户端与日志项，跨节点检索日志</p>
+      </div>
+      <div class="page-tools">
+        <el-button text :icon="Clock" data-testid="log-search-toggle-history" @click="toggleHistoryDropdown">搜索历史</el-button>
+      </div>
     </div>
 
-    <!-- 检索表单卡片 -->
-    <el-card shadow="never" class="!rounded-xl search-card mb-5">
-      <div class="search-form">
+    <!-- 筛选区 -->
+    <div class="filter-bar">
+      <div class="filter-main">
         <el-form :model="form" label-position="top" class="grid-form">
           <el-form-item label="客户端">
             <el-select
@@ -47,9 +47,9 @@
           </el-form-item>
         </el-form>
 
-        <el-form :model="form" label-position="top">
+        <el-form :model="form" label-position="top" class="keyword-form">
           <el-form-item label="关键词">
-            <div class="relative w-full">
+            <div class="keyword-wrap">
               <el-input
                 v-model="form.key"
                 placeholder="要检索的关键字或正则表达式"
@@ -62,25 +62,25 @@
               <!-- 模板自动补全下拉 -->
               <div
                 v-if="templateSuggestionsVisible && templateSuggestions.length > 0"
-                class="template-autocomplete absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-lg border border-light bg-card shadow-lg"
+                class="template-autocomplete"
                 data-testid="log-search-template-suggestions"
               >
                 <div
                   v-for="(tpl, i) in templateSuggestions"
                   :key="tpl.templateId || i"
-                  class="template-autocomplete__item cursor-pointer border-b border-light px-3 py-2 transition-colors last:border-b-0"
+                  class="template-autocomplete__item"
                   data-testid="log-search-template-item"
                   @mousedown.prevent="selectTemplateSuggestion(tpl)"
                 >
-                  <code class="block text-xs font-mono text-secondary leading-5 break-all">{{ tpl.templateText || tpl.sampleLine }}</code>
-                  <div class="mt-1 flex items-center gap-2">
+                  <code>{{ tpl.templateText || tpl.sampleLine }}</code>
+                  <div class="template-autocomplete__meta">
                     <el-tag v-if="tpl.level" size="small" :type="getLevelTagType(tpl.level)">{{ tpl.level }}</el-tag>
-                    <span class="text-xs text-muted">命中 {{ tpl.totalCount || 0 }} 次</span>
+                    <span class="template-autocomplete__hit">命中 {{ tpl.totalCount || 0 }} 次</span>
                   </div>
                 </div>
               </div>
               <button
-                class="history-btn absolute right-2 top-1/2 -translate-y-1/2 flex items-center text-muted hover:text-brand-600 transition-colors"
+                class="history-btn"
                 title="搜索历史"
                 data-testid="log-search-history-btn"
                 @mousedown.prevent="handleKeywordFocus"
@@ -96,9 +96,9 @@
           </el-form-item>
         </el-form>
 
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="filter-row">
           <el-checkbox v-model="form.regex" class="!mr-0">
-            <span class="text-sm">正则匹配</span>
+            <span>正则匹配</span>
           </el-checkbox>
           <el-select v-model="form.level" placeholder="不过滤级别" clearable style="width: 140px">
             <el-option label="DEBUG" value="DEBUG" />
@@ -107,7 +107,7 @@
             <el-option label="ERROR" value="ERROR" />
             <el-option label="FATAL" value="FATAL" />
           </el-select>
-          <div class="time-range flex items-center gap-2">
+          <div class="time-range">
             <el-time-picker
               v-model="form.startTime"
               format="HH:mm:ss"
@@ -116,7 +116,7 @@
               :clearable="true"
               style="width: 140px"
             />
-            <span class="text-muted text-xs">至</span>
+            <span class="time-sep">至</span>
             <el-time-picker
               v-model="form.endTime"
               format="HH:mm:ss"
@@ -127,78 +127,69 @@
             />
           </div>
         </div>
-
-        <div class="flex items-center gap-3">
-          <el-button type="primary" :icon="Search" :loading="searching" data-testid="log-search-submit" @click="onSearch">
-            开始检索
-          </el-button>
-          <el-button :icon="Refresh" data-testid="log-search-reset" @click="resetForm">清空</el-button>
-          <el-button text :icon="Clock" data-testid="log-search-toggle-history" @click="toggleHistoryDropdown">搜索历史</el-button>
-        </div>
       </div>
-    </el-card>
 
-    <!-- 在线分页结果卡片 -->
-    <el-card v-if="rows.length > 0 || searching || searched" shadow="never" class="!rounded-xl">
-      <!-- 结果头部 -->
-      <div class="result-header flex items-center justify-between mb-4">
-        <div class="flex items-center gap-3">
-          <div class="result-stat flex items-center gap-1.5">
-            <el-icon class="text-success"><CircleCheckFilled /></el-icon>
-            <span class="text-sm text-secondary">
-              共命中 <strong class="text-primary">{{ resultTotal }}</strong> 行
-            </span>
-          </div>
-          <span class="text-xs text-muted">当前展示 {{ rows.length }} 行</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span v-if="searching" class="flex items-center gap-1 text-brand-500 text-sm">
+      <div class="sp">
+        <el-button :icon="Refresh" data-testid="log-search-reset" @click="resetForm">清空</el-button>
+        <el-button type="primary" :icon="Search" :loading="searching" data-testid="log-search-submit" @click="onSearch">查询</el-button>
+      </div>
+    </div>
+
+    <!-- 结果区 -->
+    <el-card v-if="rows.length > 0 || searching || searched" shadow="never" class="result-card">
+      <template #header>
+        <div class="card-h">
+          <h3>检索结果</h3>
+          <span class="hint">
+            <el-icon v-if="resultTotal > 0" class="res-ico"><CircleCheckFilled /></el-icon>
+            <template v-if="searched || searching">
+              共命中 <b class="num">{{ resultTotal }}</b> 行 · 当前展示 {{ rows.length }} 行
+            </template>
+            <template v-else>尚未检索</template>
+          </span>
+          <button
+            v-if="currentTaskNo"
+            class="t-act"
+            @click="router.push('/tasks')"
+          ><el-icon><Link /></el-icon>任务详情</button>
+          <button
+            v-if="lastSearchMeta && form.key"
+            class="t-act"
+            @click="gotoTrace"
+          ><el-icon><Share /></el-icon>追踪链路</button>
+          <span v-if="searching" class="loading-tip">
             <el-icon class="animate-spin"><Loading /></el-icon>搜索中…
           </span>
-
-          <!-- 实时进度条（多节点检索时显示） -->
-          <div v-if="searching && taskNodeTotal > 1" class="flex items-center gap-2 ml-3">
-            <el-progress
-              :percentage="taskProgressPct"
-              :stroke-width="6"
-              style="width: 120px"
-              :format="() => `${taskNodeDone}/${taskNodeTotal}`"
-            />
-            <span v-if="taskEstimatedTotal > 0" class="text-xs text-muted">
-              预估 {{ taskEstimatedTotal.toLocaleString() }} 行
-            </span>
+          <div class="r">
+            <el-button v-if="lastSearchMeta" :icon="Download" :loading="downloading" size="small" @click="onDownloadZip">下载 zip</el-button>
+            <el-button v-if="lastSearchMeta" :icon="VideoPlay" size="small" @click="gotoTail">定位 Tail</el-button>
           </div>
-
-          <!-- 圆环进度（单节点检索时显示，避免与上方进度条重复） -->
-          <TaskProgressRing
-            v-if="searching && taskNodeTotal <= 1"
-            :percent="taskProgressPct"
-            :size="26"
-            class="ml-2"
-          />
-          <el-button v-if="currentTaskNo" :icon="Link" size="small" @click="router.push('/tasks')">任务详情</el-button>
-          <el-button v-if="lastSearchMeta" :icon="Download" :loading="downloading" size="small" @click="onDownloadZip">下载 zip</el-button>
-          <el-button v-if="lastSearchMeta" :icon="VideoPlay" size="small" @click="gotoTail">定位 Tail</el-button>
-          <el-button v-if="lastSearchMeta && form.key" :icon="Share" size="small" @click="gotoTrace">追踪链路</el-button>
         </div>
+      </template>
+
+      <!-- 检索进度 -->
+      <div v-if="searching && taskNodeTotal > 1" class="progress-line">
+        <el-progress
+          :percentage="taskProgressPct"
+          :stroke-width="6"
+          style="width: 160px"
+          :format="() => `${taskNodeDone}/${taskNodeTotal}`"
+        />
+        <span v-if="taskEstimatedTotal > 0" class="hint">预估 {{ taskEstimatedTotal.toLocaleString() }} 行</span>
+      </div>
+      <div v-else-if="searching" class="progress-line">
+        <TaskProgressRing :percent="taskProgressPct" :size="22" />
+        <span class="hint">正在检索，请稍候…</span>
       </div>
 
-      <el-alert
-        v-if="resultTruncated"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="mb-4"
-      >
-        <template #title>
-          结果已达上限 {{ resultTotal }} 行，建议缩小时间范围或添加更多过滤条件。
-        </template>
-      </el-alert>
+      <div v-if="resultTruncated" class="notice warn">
+        结果已达上限 {{ resultTotal }} 行，建议缩小时间范围或添加更多过滤条件。
+      </div>
 
       <!-- 模板聚类视图 -->
       <div v-if="templateGroups.length > 0" class="mb-4">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-sm text-secondary font-medium">模板聚类视图</span>
+        <div class="cluster-head">
+          <span class="sec-t">模板聚类视图</span>
           <div class="flex items-center gap-2">
             <!-- V2.4-09：排序切换（后端默认按命中次数降序） -->
             <el-radio-group v-model="groupSort" size="small">
@@ -220,18 +211,18 @@
           >
             <template #title>
               <div class="flex items-center gap-2 w-full">
-                <code class="text-xs text-secondary font-mono truncate max-w-md">{{ g.template }}</code>
+                <code class="cluster-tpl">{{ g.template }}</code>
                 <el-tag size="small" type="info">{{ g.count }} 次</el-tag>
                 <el-tag v-if="g.level" size="small" :type="getLevelTagType(g.level)">{{ g.level }}</el-tag>
               </div>
             </template>
-            <div class="bg-muted-bg p-3 rounded-lg text-sm font-mono">
+            <div class="cluster-sample">
               <!-- V2.4-09：后端样本上限为 3 条，展开阈值需与其一致，
                    否则永远显示不出「展开全部」按钮 -->
               <div
                 v-for="(line, i) in visibleSamples(g)"
                 :key="i"
-                class="text-secondary leading-6 py-0.5"
+                class="cluster-line"
               >{{ line }}</div>
               <el-button
                 v-if="shouldShowExpand(g)"
@@ -274,10 +265,10 @@
           v-slot="{ item, index }"
         >
           <div class="log-virtual-row">
-            <span class="col-index text-muted">{{ index + 1 }}</span>
-            <span class="col-source text-secondary">{{ item.source || '—' }}</span>
+            <span class="col-index num">{{ index + 1 }}</span>
+            <span class="col-source">{{ item.source || '—' }}</span>
             <div class="col-line log-cell">
-              <code class="whitespace-pre-wrap break-all text-xs log-cell-content">{{ item.line }}</code>
+              <code class="log-cell-content">{{ item.line }}</code>
               <el-button
                 :icon="MagicStick"
                 size="small"
@@ -314,7 +305,9 @@
           @size-change="onSizeChange"
         />
       </div>
-      <el-empty v-if="!searching && rows.length === 0 && searched" description="未找到匹配行" />
+      <div v-if="!searching && rows.length === 0 && searched" class="empty">
+        未找到匹配行，<span class="act" @click="resetForm">清空筛选条件</span> 或调整关键词后重试
+      </div>
     </el-card>
 
     <!-- 语义检索结果弹窗 -->
@@ -324,25 +317,30 @@
       width="640px"
       :close-on-click-modal="true"
     >
-      <div class="mb-3">
-        <span class="text-sm text-muted">查询：</span>
-        <code class="text-xs bg-muted-bg px-2 py-1 rounded font-mono break-all">{{ semanticQuery }}</code>
+      <div class="kvrow">
+        <span class="k">查询</span>
+        <code class="v">{{ semanticQuery }}</code>
       </div>
-      <div v-loading="semanticSearching">
-        <div v-if="semanticResults.length > 0" class="space-y-2">
+      <div v-if="semanticDegraded" class="notice warn">
+        语义检索当前为降级模式：L2 嵌入层未启用或后端不可达，结果来自关键词/基础召回，相似度仅供参考。
+      </div>
+      <div v-loading="semanticSearching" class="dlg-body">
+        <div v-if="semanticResults.length > 0" class="sem-list">
           <div
             v-for="(r, i) in semanticResults"
             :key="i"
-            class="semantic-result-item p-3 rounded-lg border border-light hover:border-brand-300 transition-colors"
+            class="semantic-result-item"
           >
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-xs text-muted">{{ r.targetType }}: {{ r.targetId?.slice(0, 16) }}...</span>
+            <div class="sem-head">
+              <span class="sem-meta">{{ r.targetType }}: {{ r.targetId?.slice(0, 16) }}...</span>
               <el-tag size="small" type="success">相似度 {{ (r.score * 100).toFixed(1) }}%</el-tag>
             </div>
-            <code class="text-xs font-mono text-secondary break-all leading-5">{{ r.metadata?.template_text || r.metadata?.sample_line || '—' }}</code>
+            <code class="sem-text">{{ r.metadata?.template_text || r.metadata?.sample_line || '—' }}</code>
           </div>
         </div>
-        <el-empty v-else-if="!semanticSearching" description="未找到相似模板（可能需要更多日志写入以建立向量索引）" />
+        <div v-else-if="!semanticSearching" class="empty">
+          未找到相似模板，可先写入更多日志以建立向量索引
+        </div>
       </div>
     </el-dialog>
   </div>
@@ -446,6 +444,8 @@ const semanticDialogVisible = ref(false)
 const semanticSearching = ref(false)
 const semanticQuery = ref('')
 const semanticResults = ref([])
+// L2 嵌入层降级标识：后端 degraded=true 时提示用户结果为关键词/基础召回。
+const semanticDegraded = ref(false)
 
 // 模板自动补全状态
 const templateSuggestions = ref([])
@@ -644,12 +644,14 @@ async function onFindSimilar(line) {
   if (!line) return
   semanticQuery.value = line
   semanticResults.value = []
+  semanticDegraded.value = false
   semanticDialogVisible.value = true
   semanticSearching.value = true
   try {
     const { data } = await searchSemantic({ query: line, type: 'template', topK: 10 })
     if (data && data.code === 0) {
       semanticResults.value = data.data?.results || []
+      semanticDegraded.value = !!data.data?.degraded
     } else {
       ElMessage.error(data?.msg || '语义检索失败')
     }
@@ -909,8 +911,18 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* ===== 表单卡片 ===== */
-.search-card :deep(.el-form-item__label) {
+/* ===== 筛选区 ===== */
+.filter-bar { align-items: flex-start; }
+.filter-main {
+  flex: 1 1 620px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.filter-main :deep(.el-form) { margin-bottom: 0; }
+.filter-main :deep(.el-form-item) { margin-bottom: 0; }
+.filter-main :deep(.el-form-item__label) {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -918,36 +930,173 @@ onUnmounted(() => {
 }
 .grid-form {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0 20px;
 }
+.keyword-form { margin: 0; }
+.keyword-wrap { position: relative; width: 100%; }
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.filter-row :deep(.el-checkbox__label) {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.time-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.time-sep { font-size: 12px; color: var(--faint); }
 @media (max-width: 768px) {
-  .grid-form {
-    grid-template-columns: 1fr;
-  }
+  .grid-form { grid-template-columns: 1fr; }
 }
 
-/* 检索历史按钮 */
+/* 搜索历史按钮 */
 .history-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
   background: none;
   border: none;
   cursor: pointer;
-  padding: 4px;
+  color: var(--faint);
   z-index: 2;
+  transition: color var(--transition-fast);
 }
+.history-btn:hover { color: var(--brand-600); }
 
-/* ===== 结果头部 ===== */
-.result-header {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-light);
-  margin-bottom: 16px;
+/* 模板自动补全 */
+.template-autocomplete {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  margin-top: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
 }
-.result-stat .text-primary {
+.template-autocomplete__item {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line-2);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.template-autocomplete__item:last-child { border-bottom: 0; }
+.template-autocomplete__item:hover { background: var(--bg-card-hover); }
+.template-autocomplete__item code {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+.template-autocomplete__item:hover code { color: var(--brand-600); }
+.template-autocomplete__meta {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.template-autocomplete__hit { font-size: 12px; color: var(--faint); }
+
+/* ===== 结果卡头 ===== */
+.card-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.card-h h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.1px;
+  color: var(--ink);
+}
+.card-h .hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.card-h .hint b { color: var(--brand-600); font-weight: 650; }
+.card-h .res-ico { color: var(--ok); }
+.card-h .r {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-h .t-act { display: inline-flex; align-items: center; gap: 4px; }
+.loading-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
   color: var(--brand-600);
-  font-size: 16px;
 }
 
-/* 日志单元格 */
+/* ===== 检索进度 ===== */
+.progress-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: var(--brand-50);
+  border-radius: var(--radius-sm);
+}
+.progress-line .hint { font-size: 12.5px; color: var(--brand-700); }
+
+/* ===== 聚类视图 ===== */
+.cluster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cluster-head .sec-t { margin-bottom: 0; }
+.cluster-tpl {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 28rem;
+}
+.cluster-sample {
+  padding: 10px 12px;
+  background: var(--bg-card-muted);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.cluster-line {
+  padding: 2px 0;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+/* ===== 日志单元格 ===== */
 .log-cell {
   position: relative;
   display: flex;
@@ -958,18 +1107,18 @@ onUnmounted(() => {
 .log-similar-btn {
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: opacity var(--transition-fast);
   padding: 4px;
 }
 .log-cell:hover .log-copy-btn,
 .log-cell:hover .log-similar-btn { opacity: 1; }
-.log-similar-btn { color: var(--brand-primary); }
+.log-similar-btn { color: var(--brand-600); }
 .log-cell-content { flex: 1; }
 
 /* ===== 虚拟滚动日志列表 ===== */
 .log-virtual-list {
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .log-virtual-header {
@@ -979,57 +1128,100 @@ onUnmounted(() => {
   padding: 0 12px;
   background: var(--bg-card-muted);
   border-bottom: 1px solid var(--border-light);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 .log-virtual-header .col-index { width: 55px; flex-shrink: 0; }
 .log-virtual-header .col-source { width: 160px; flex-shrink: 0; }
 .log-virtual-header .col-line { flex: 1; }
-.log-scroller {
-  height: 480px;
-}
+.log-scroller { height: 480px; }
 .log-virtual-row {
   display: flex;
   align-items: center;
   height: 28px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--line-2);
   font-size: 12.5px;
   line-height: 28px;
   overflow: hidden;
+  transition: background var(--transition-fast);
 }
-.log-virtual-row:hover {
-  background: var(--bg-card-hover);
+.log-virtual-row:hover { background: var(--brand-50); }
+.log-virtual-row .col-index {
+  width: 55px;
+  flex-shrink: 0;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
 }
-.log-virtual-row .col-index { width: 55px; flex-shrink: 0; }
 .log-virtual-row .col-source {
   width: 160px;
   flex-shrink: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 12px;
 }
 .log-virtual-row .col-line { flex: 1; min-width: 0; overflow: hidden; }
+.log-cell-content {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
 
-/* 语义检索结果 */
+/* ===== 空态 ===== */
+.empty {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.empty .act {
+  color: var(--brand-600);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+/* ===== 语义检索弹窗 ===== */
+.kvrow code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  word-break: break-all;
+}
+.notice { margin-bottom: 12px; }
+.dlg-body { min-height: 120px; }
+.sem-list { display: flex; flex-direction: column; gap: 8px; }
 .semantic-result-item {
-  background: var(--bg-card-muted);
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 .semantic-result-item:hover {
-  border-color: var(--brand-primary) !important;
+  border-color: var(--brand-300);
+  box-shadow: var(--shadow-card-hover);
 }
-
-/* 模板自动补全 */
-.template-autocomplete__item:hover {
-  background: var(--bg-card-hover);
+.sem-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
 }
-.template-autocomplete__item:hover code {
-  color: var(--brand-primary);
-}
-
-/* 背景色 */
-.bg-muted-bg {
-  background: var(--bg-card-muted);
+.sem-meta { font-size: 11.5px; color: var(--faint); }
+.sem-text {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  word-break: break-all;
 }
 </style>

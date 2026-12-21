@@ -108,10 +108,11 @@ func TenantFromSession(c *gin.Context) string {
 func RequireRole(min Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !HasRole(c, min) {
+			// V2.1-09：统一数字业务码与 message 字段（与 pkg/api.Response 对齐）。
 			c.JSON(http.StatusForbidden, gin.H{
-				"code": "403",
-				"msg":  "权限不足，需要 " + min.String() + " 或更高角色",
-				"data": nil,
+				"code":    403,
+				"message": "权限不足，需要 " + min.String() + " 或更高角色",
+				"data":    nil,
 			})
 			c.Abort()
 			return

@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -95,7 +96,14 @@ func Probe(ctx context.Context, e Embedder) error {
 //
 // 该函数不做网络探测，探测请调用 Probe。
 func NewFromEnv() (Embedder, Provider, error) {
-	provider := ProviderFromName(os.Getenv(EnvEmbedProvider))
+	providerName := strings.ToLower(strings.TrimSpace(os.Getenv(EnvEmbedProvider)))
+	// 显式关闭：L 轻量档 / 无 GPU 环境可设置 YDSZ_EMBED_PROVIDER=none，
+	// 让写入管线与语义检索明确进入降级路径，而不是依赖探测失败。
+	if providerName == "none" || providerName == "off" || providerName == "disabled" {
+		return nil, ProviderLocal, ErrUnavailable
+	}
+
+	provider := ProviderFromName(providerName)
 	endpoint := os.Getenv(EnvEmbedEndpoint)
 	model := os.Getenv(EnvEmbedModel)
 	apiKey := os.Getenv(EnvEmbedAPIKey)

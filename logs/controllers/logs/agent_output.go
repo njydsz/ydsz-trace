@@ -8,6 +8,10 @@
 // 该结构是 LLM 生成与降级统计两条路径的共同输出契约。
 package logs
 
+// maxToolFullResult 单条工具调用完整结果的最大保留字节数。
+// 既保证证据可提取，又避免大结果把响应体与后续 prompt 撑爆。
+const maxToolFullResult = 32 * 1024
+
 // ReasoningResult 根因分析整体结果（三段式 + 元信息）。
 type ReasoningResult struct {
 	// Query 用户原始问题
@@ -91,6 +95,9 @@ type ToolCallRecord struct {
 	Params map[string]interface{} `json:"params"`
 	// ResultSummary 结果摘要（截断，避免 prompt 过长）
 	ResultSummary string `json:"resultSummary"`
+	// FullResult 完整结果 JSON（截断到 32KB，用于证据提取与前端回溯）。
+	// 与 ResultSummary 的区别：后者仅为 prompt 摘要，前者保留行级数据。
+	FullResult string `json:"fullResult,omitempty"`
 	// DurationMs 工具执行耗时（毫秒）
 	DurationMs int64 `json:"durationMs"`
 	// Success 调用是否成功（用于工具成功率统计）

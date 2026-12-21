@@ -38,6 +38,12 @@ spec:
                 secretKeyRef:
                   name: ydsz-trace-secrets
                   key: admin-password
+            # 注册 HMAC 密钥：必须与 logc DaemonSet 的 YDSZ_REGISTER_KEY 一致。
+            - name: YDSZ_REGISTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ydsz-trace-secrets
+                  key: register-key
             - name: YDSZ_DB_PATH
               value: "/app/data/ydsz_trace.db"
             - name: TZ
@@ -89,3 +95,7 @@ metadata:
 type: Opaque
 stringData:
   admin-password: "PLEASE_CHANGE_ME_TO_A_STRONG_SECRET"
+  # 注册 HMAC 密钥（logc/logs 双方共享，生产必须替换为 >=16 字符强密钥）
+  register-key: "PLEASE_CHANGE_ME_TO_A_STRONG_SECRET"
+# 生产加固提示：设置 runmode=prod 还需在同一 Secret 中提供 jwt-secret，
+# 并通过 YDSZ_JWT_SECRET 注入；否则 enforceProductionSecurity 会拒绝启动。

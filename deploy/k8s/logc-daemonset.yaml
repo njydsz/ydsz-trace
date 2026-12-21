@@ -37,6 +37,12 @@ spec:
                 secretKeyRef:
                   name: ydsz-trace-secrets
                   key: client-key
+            # 注册 HMAC 密钥：与 logs 服务端 YDSZ_REGISTER_KEY 必须一致，否则注册被拒。
+            - name: YDSZ_REGISTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ydsz-trace-secrets
+                  key: register-key
             - name: YDSZ_NODE_NAME
               valueFrom:
                 fieldRef:
@@ -94,3 +100,5 @@ metadata:
 type: Opaque
 stringData:
   client-key: "PLEASE_CHANGE_ME_TO_A_STRONG_SECRET"
+  # 注册 HMAC 密钥（与 logs 服务端共享，生产必须替换为强密钥）
+  register-key: "PLEASE_CHANGE_ME_TO_A_STRONG_SECRET"

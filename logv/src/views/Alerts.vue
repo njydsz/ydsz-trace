@@ -1,37 +1,45 @@
 <template>
-  <div>
-    <!-- 统一页面头部 -->
-    <div class="page-header mb-5">
-      <h2 class="page-header__title">
-        <span class="page-header__icon" style="background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);">
-          <el-icon :size="18"><Bell /></el-icon>
-        </span>
-        智能日志预警
-      </h2>
-      <p class="page-header__subtitle">配置日志告警规则，自动检测异常并推送通知</p>
+  <div class="alerts-page">
+    <!-- 页头 -->
+    <div class="page-head">
+      <div class="ph-l head-ico-wrap">
+        <span class="col-ico"><el-icon :size="16"><Bell /></el-icon></span>
+        <div>
+          <h2>智能日志预警</h2>
+          <p class="desc">配置日志告警规则，自动检测异常并推送通知</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 配额摘要 -->
+    <div class="quota">
+      <span class="pill p-brand"><span class="d"></span>启用规则 · {{ quota.enabled }}</span>
+      <span class="pill p-green"><span class="d"></span>近 24h 触发 · {{ quota.firedToday }}</span>
+      <span class="pill p-red"><span class="d"></span>近 24h 失败 · {{ quota.failedToday }}</span>
+      <el-button :icon="Refresh" size="small" @click="loadQuota">刷新摘要</el-button>
     </div>
 
     <el-tabs v-model="activeTab" class="alerts-tabs">
-      <!-- 配额摘要 -->
-      <div class="flex items-center gap-4 mb-4">
-        <el-tag type="primary">启用规则: {{ quota.enabled }}</el-tag>
-        <el-tag type="success">近 24h 触发: {{ quota.firedToday }}</el-tag>
-        <el-tag type="danger">近 24h 失败: {{ quota.failedToday }}</el-tag>
-        <el-button :icon="Refresh" @click="loadQuota" size="small">刷新摘要</el-button>
-      </div>
-
+      <!-- 规则 -->
       <el-tab-pane label="日志预警规则" name="rules">
-        <div class="flex items-center gap-3 mb-3">
-          <el-select v-model="ruleForm.itemId" placeholder="选择日志项" style="width: 240px" :loading="itemsLoading">
+        <div class="filter-bar">
+          <el-select
+            v-model="ruleForm.itemId"
+            placeholder="选择日志项"
+            class="item-select"
+            :loading="itemsLoading"
+          >
             <el-option v-for="it in items" :key="it.id" :label="it.itemName" :value="it.id" />
           </el-select>
-          <el-button type="primary" :icon="Plus" @click="onAddRule">新增规则</el-button>
-          <el-button :icon="Refresh" @click="loadRules">刷新</el-button>
+          <div class="sp">
+            <el-button :icon="Refresh" @click="loadRules">刷新</el-button>
+            <el-button type="primary" :icon="Plus" @click="onAddRule">新增规则</el-button>
+          </div>
         </div>
 
         <el-table :data="rules" v-loading="loading" stripe border>
-          <el-table-column prop="id" label="ID" width="70" />
-          <el-table-column prop="name" label="名称" min-width="140" />
+          <el-table-column prop="id" label="ID" width="70" align="right" class-name="num" />
+          <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
           <el-table-column label="日志项" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">
               <span>{{ row.itemName || '—' }}</span>
@@ -42,16 +50,16 @@
               <span>{{ ruleSummary(row) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="阈值" width="80" align="center">
+          <el-table-column label="阈值" width="90" align="right" class-name="num">
             <template #default="{ row }">
               <span>≥ {{ row.threshold }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="intervalSec" label="评估间隔" width="100" align="center">
+          <el-table-column prop="intervalSec" label="评估间隔" width="110" align="right" class-name="num">
             <template #default="{ row }"><span>{{ row.intervalSec }}s</span></template>
           </el-table-column>
           <el-table-column prop="lastFired" label="最近触发" width="170" />
-          <el-table-column label="启用" width="90">
+          <el-table-column label="启用" width="90" align="center">
             <template #default="{ row }">
               <el-switch
                 :model-value="row.enabled === 1"
@@ -59,17 +67,22 @@
               />
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="360" fixed="right">
+          <el-table-column label="操作" width="280" fixed="right">
             <template #default="{ row }">
-              <el-button link :icon="MagicStick" size="small" type="success" @click="onAIDiagnose(row)">AI 诊断</el-button>
-              <el-button link :icon="Promotion" size="small" type="primary" @click="onTestFire(row)">测试触发</el-button>
-              <el-button link :icon="Edit" size="small" @click="onEditRule(row)">编辑</el-button>
-              <el-button link :icon="Delete" size="small" type="danger" @click="onDeleteRule(row)">删除</el-button>
+              <div class="t-acts">
+                <button class="t-act g" @click="onAIDiagnose(row)"><el-icon class="t-ico"><MagicStick /></el-icon>AI 诊断</button>
+                <button class="t-act g" @click="onTestFire(row)"><el-icon class="t-ico"><Promotion /></el-icon>测试触发</button>
+                <button class="t-act" @click="onEditRule(row)"><el-icon class="t-ico"><Edit /></el-icon>编辑</button>
+                <button class="t-act red" @click="onDeleteRule(row)"><el-icon class="t-ico"><Delete /></el-icon>删除</button>
+              </div>
             </template>
           </el-table-column>
+          <template #empty>
+            <div class="empty">暂无预警规则，<span class="act" @click="onAddRule">新增规则</span></div>
+          </template>
         </el-table>
 
-        <div class="mt-3 flex justify-end">
+        <div class="page-bar">
           <el-pagination
             v-model:current-page="pageNo"
             v-model:page-size="pageSize"
@@ -83,38 +96,50 @@
         </div>
       </el-tab-pane>
 
+      <!-- 投递记录 -->
       <el-tab-pane label="预警投递记录" name="events">
-        <div class="flex items-center gap-3 mb-3">
-          <el-select v-model="eventStatusFilter" placeholder="全部状态" clearable style="width: 140px" @change="loadEvents">
+        <div class="filter-bar">
+          <el-select
+            v-model="eventStatusFilter"
+            placeholder="全部状态"
+            clearable
+            class="status-select"
+            @change="loadEvents"
+          >
             <el-option label="成功" value="ok" />
             <el-option label="失败" value="fail" />
           </el-select>
-          <el-button :icon="Refresh" @click="loadEvents">刷新</el-button>
+          <div class="sp">
+            <el-button :icon="Refresh" @click="loadEvents">刷新</el-button>
+          </div>
         </div>
 
         <el-table :data="events" v-loading="eventsLoading" stripe border>
-          <el-table-column prop="id" label="ID" width="70" />
-          <el-table-column prop="ruleName" label="规则" min-width="140" />
-          <el-table-column prop="matchCount" label="命中" width="90" align="center" />
-          <el-table-column label="状态" width="100">
+          <el-table-column prop="id" label="ID" width="70" align="right" class-name="num" />
+          <el-table-column prop="ruleName" label="规则" min-width="140" show-overflow-tooltip />
+          <el-table-column prop="matchCount" label="命中" width="90" align="right" class-name="num" />
+          <el-table-column label="状态" width="100" align="center">
             <template #default="{ row }">
               <el-tag :type="row.status === 'ok' ? 'success' : 'danger'" effect="light" round>
                 {{ row.status === 'ok' ? '成功' : '失败' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="httpCode" label="HTTP" width="90" align="center" />
+          <el-table-column prop="httpCode" label="HTTP" width="90" align="right" class-name="num" />
           <el-table-column prop="sampleText" label="样本" min-width="220" show-overflow-tooltip />
           <el-table-column prop="errorMsg" label="错误" min-width="180" show-overflow-tooltip />
           <el-table-column prop="firedTime" label="触发时间" width="170" />
-          <el-table-column label="操作" width="90" fixed="right">
+          <el-table-column label="操作" width="90" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button link size="small" type="danger" :icon="Delete" @click="onDeleteEvent(row)">删除</el-button>
+              <button class="t-act red" @click="onDeleteEvent(row)">删除</button>
             </template>
           </el-table-column>
+          <template #empty>
+            <div class="empty">暂无投递记录</div>
+          </template>
         </el-table>
 
-        <div class="mt-3 flex justify-end">
+        <div class="page-bar">
           <el-pagination
             v-model:current-page="eventPageNo"
             v-model:page-size="eventPageSize"
@@ -137,9 +162,10 @@
       </el-tab-pane>
     </el-tabs>
 
-    <!-- 新增/编辑规则 dialog -->
+    <!-- 新增/编辑规则 -->
     <el-dialog v-model="dialogVisible" :title="editingId ? '编辑规则' : '新增规则'" width="560px">
       <el-form :model="form" label-width="100px">
+        <div class="sec-t">基本信息</div>
         <el-form-item label="名称" required>
           <el-input v-model="form.name" placeholder="如: ERROR 过多告警" />
         </el-form-item>
@@ -154,6 +180,8 @@
             <el-option v-for="c in clients" :key="c.id" :label="`${c.ip}:${c.port}`" :value="c.id" />
           </el-select>
         </el-form-item>
+
+        <div class="sec-t">触发条件</div>
         <el-form-item label="关键词">
           <el-input v-model="form.keyWord" placeholder="匹配的关键字或正则表达式" />
         </el-form-item>
@@ -167,16 +195,18 @@
         </el-form-item>
         <el-form-item label="触发阈值">
           <el-input-number v-model="form.threshold" :min="1" :max="10000" />
-          <span class="text-gray-400 text-sm ml-2">命中达到该数量触发</span>
+          <span class="hint-inline">命中达到该数量触发</span>
         </el-form-item>
         <el-form-item label="评估间隔(秒)">
           <el-input-number v-model="form.intervalSec" :min="60" :max="86400" />
         </el-form-item>
+
+        <div class="sec-t">通知配置</div>
         <el-form-item label="通知渠道">
           <el-select v-model="form.channel" placeholder="选择渠道" style="width: 100%">
             <el-option v-for="ch in channels" :key="ch.id" :label="ch.name" :value="ch.id">
               <span>{{ ch.name }}</span>
-              <span class="text-xs text-muted ml-2">{{ ch.desc }}</span>
+              <span class="hint-inline">{{ ch.desc }}</span>
             </el-option>
           </el-select>
         </el-form-item>
@@ -192,9 +222,7 @@
               </el-button>
             </template>
           </el-input>
-          <p class="text-xs text-muted mt-1">
-            钉钉/企微开启加签时，在 URL 后附加 <code>&secret=SECxxx</code>
-          </p>
+          <div class="hint">钉钉/企微开启加签时，在 URL 后附加 <code>&secret=SECxxx</code></div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -217,6 +245,8 @@ import {
   listRules, addRule, updateRule, deleteRule, toggleRule, testFireRule,
   listEvents, deleteEvent, getQuota, listChannels, testChannel,
 } from '@/api/alert'
+import { queryAllItems } from '@/api/item'
+import { queryAllClients } from '@/api/client'
 import AnomalyTimeline from '@/components/AnomalyTimeline.vue'
 import MaintenanceWindowConfig from '@/components/MaintenanceWindowConfig.vue'
 
@@ -451,10 +481,82 @@ function onTimelineDrillDown(point) {
   })
 }
 
+// loadItems / loadClients 加载下拉数据，供规则表单选择日志项与客户端。
+// 历史问题：只声明了 items/clients 却从未加载，导致无法选择 itemId。
+async function loadItems() {
+  try {
+    const { data } = await queryAllItems()
+    const payload = data?.data
+    items.value = Array.isArray(payload) ? payload : payload?.list || []
+  } catch {
+    items.value = []
+  }
+}
+
+async function loadClients() {
+  try {
+    const { data } = await queryAllClients()
+    const payload = data?.data
+    clients.value = Array.isArray(payload) ? payload : payload?.list || []
+  } catch {
+    clients.value = []
+  }
+}
+
 onMounted(() => {
   loadRules()
   loadEvents()
   loadQuota()
   loadChannels()
+  loadItems()
+  loadClients()
 })
 </script>
+
+<style scoped>
+.head-ico-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.t-ico {
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+.quota {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.alerts-tabs {
+  margin-top: 2px;
+}
+.item-select {
+  width: 240px;
+}
+.status-select {
+  width: 150px;
+}
+.page-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.hint {
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  line-height: 1.5;
+  margin-top: 4px;
+}
+.hint code {
+  font-family: var(--mono);
+  color: var(--brand-700);
+}
+.hint-inline {
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  margin-left: 8px;
+}
+</style>

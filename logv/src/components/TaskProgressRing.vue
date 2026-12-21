@@ -12,30 +12,29 @@
     >
       <!-- 背景圆环 -->
       <circle
+        class="ring-track"
         :cx="center"
         :cy="center"
         :r="radius"
-        :stroke="trackColor"
         :stroke-width="strokeWidth"
         fill="none"
       />
       <!-- 进度圆弧 -->
       <circle
+        class="ring-prog progress-arc transition-all duration-500 ease-out"
         :cx="center"
         :cy="center"
         :r="radius"
-        :stroke="color"
         :stroke-width="strokeWidth"
         fill="none"
         :stroke-dasharray="circumference"
         :stroke-dashoffset="dashOffset"
         stroke-linecap="round"
-        class="progress-arc transition-all duration-500 ease-out"
         :transform="`rotate(-90 ${center} ${center})`"
       />
     </svg>
     <!-- 中心文字 -->
-    <div class="progress-label" :style="{ fontSize: size * 0.2 + 'px', color }">
+    <div class="progress-label" :style="{ fontSize: size * 0.2 + 'px' }">
       {{ clampedPercent }}%
     </div>
   </div>
@@ -63,10 +62,10 @@ const props = defineProps({
     default: 80,
     validator: (val) => val >= 24 && val <= 512,
   },
-  /** 进度条颜色 */
+  /** 进度条颜色（视觉由设计令牌接管，见 scoped 样式） */
   color: {
     type: String,
-    default: '#2563eb',
+    default: '#e8452c',
   },
 })
 
@@ -84,9 +83,6 @@ const dashOffset = computed(() => {
   const progress = clampedPercent.value / 100
   return circumference.value * (1 - progress)
 })
-
-// 轨道颜色：半透明的灰色
-const trackColor = 'rgba(156, 163, 175, 0.25)'
 </script>
 
 <style scoped>
@@ -94,13 +90,23 @@ const trackColor = 'rgba(156, 163, 175, 0.25)'
   position: relative;
 }
 
+/* 轨道与进度统一走设计令牌 */
+.ring-track {
+  stroke: var(--line-2);
+}
+.ring-prog {
+  stroke: var(--brand-500);
+}
+
 .progress-label {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1;
   user-select: none;
+  color: var(--brand-600);
+  font-variant-numeric: tabular-nums;
 }
 </style>

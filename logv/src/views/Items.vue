@@ -1,37 +1,44 @@
 <template>
-  <div>
-    <!-- 统一页面头部 -->
-    <div class="page-header mb-5">
-      <div class="flex items-center justify-between">
+  <div class="items-page">
+    <!-- 页头 -->
+    <div class="page-head">
+      <div class="ph-l head-ico-wrap">
+        <span class="col-ico"><el-icon :size="16"><Document /></el-icon></span>
         <div>
-          <h2 class="page-header__title">
-            <span class="page-header__icon" style="background: linear-gradient(135deg, #6366f1, #4f46e5); box-shadow: 0 2px 8px rgba(99, 102, 241, 0.2);">
-              <el-icon :size="18"><Document /></el-icon>
-            </span>
-            采集路径配置
-          </h2>
-          <p class="page-header__subtitle">管理各节点上的日志采集路径与文件匹配规则</p>
+          <h2>采集路径配置</h2>
+          <p class="desc">管理各节点上的日志采集路径与文件匹配规则</p>
         </div>
+      </div>
+      <div class="page-tools">
         <el-button type="primary" :icon="Plus" @click="openAdd">新增日志项</el-button>
       </div>
     </div>
 
-    <el-card shadow="never" class="!rounded-xl">
+    <!-- 筛选条 -->
+    <div class="filter-bar">
       <el-input
         v-model="searchText"
         placeholder="搜索名称、日志路径、前缀"
         :debounce="200"
         clearable
         :prefix-icon="Search"
-        class="mb-3"
-        style="max-width: 360px"
+        class="search-input"
       />
-
-      <div v-if="selectedRows.length > 0" class="mb-3">
-        <el-button type="danger" :icon="Delete" @click="handleBatchDelete">删除所选</el-button>
-        <span class="ml-3 text-gray-500">已选 {{ selectedRows.length }} 项</span>
+      <div class="sp">
+        <button class="t-act g" @click="searchText = ''">重置</button>
       </div>
+    </div>
 
+    <!-- 批量操作 -->
+    <transition name="fade">
+      <div v-if="selectedRows.length > 0" class="batch">
+        <span class="batch-text">已选 <strong>{{ selectedRows.length }}</strong> 项</span>
+        <el-button type="danger" :icon="Delete" @click="handleBatchDelete">删除所选</el-button>
+      </div>
+    </transition>
+
+    <!-- 主表 -->
+    <el-card shadow="never" class="table-card">
       <el-skeleton :rows="6" animated v-if="loading && list.length === 0" />
       <el-table
         v-if="!(loading && list.length === 0)"
@@ -44,57 +51,77 @@
         ref="tableRef"
       >
         <el-table-column type="selection" width="50" />
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="itemName" label="名称" />
-        <el-table-column prop="itemDesc" label="描述" show-overflow-tooltip />
-        <el-table-column label="客户端" width="140">
-          <template #default="{ row }">{{ clientName(row.clientId) }}</template>
+        <el-table-column prop="id" label="ID" width="80" align="right" class-name="num" />
+        <el-table-column prop="itemName" label="名称" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="itemDesc" label="描述" min-width="140" show-overflow-tooltip />
+        <el-table-column label="客户端" width="150">
+          <template #default="{ row }"><span class="cell-strong">{{ clientName(row.clientId) }}</span></template>
         </el-table-column>
-        <el-table-column prop="logPath" label="日志路径" show-overflow-tooltip />
+        <el-table-column prop="logPath" label="日志路径" min-width="200" show-overflow-tooltip />
         <el-table-column prop="logPrefix" label="前缀" width="100" />
         <el-table-column prop="logSuffix" label="后缀" width="100" />
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.status === '1' ? 'success' : 'danger'">
+            <el-tag :type="row.status === '1' ? 'success' : 'info'" size="small">
               {{ row.status === '1' ? '启用' : '禁用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="warning" :icon="Switch" @click="toggleStatus(row)">启停</el-button>
-            <el-button link type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
+            <div class="t-acts">
+              <button class="t-act" @click="openEdit(row)"><el-icon class="t-ico"><Edit /></el-icon>编辑</button>
+              <button class="t-act g" @click="toggleStatus(row)"><el-icon class="t-ico"><Switch /></el-icon>{{ row.status === '1' ? '禁用' : '启用' }}</button>
+              <button class="t-act red" @click="remove(row)">删除</button>
+            </div>
           </template>
         </el-table-column>
+        <template #empty>
+          <div class="empty">暂无日志项，<span class="act" @click="openAdd">新增日志项</span></div>
+        </template>
       </el-table>
 
-      <div class="flex justify-end mt-4">
+      <div class="page-bar">
         <el-pagination
           v-model:current-page="page"
           v-model:page-size="limit"
           :total="total"
           :page-sizes="[10, 20, 50]"
           layout="total, sizes, prev, pager, next"
+          background
           @current-change="load"
           @size-change="load"
         />
       </div>
     </el-card>
 
+    <!-- 新增/编辑 -->
     <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑日志项' : '新增日志项'" width="520px">
       <el-form :model="form" label-width="90px">
-        <el-form-item label="所属客户端">
+        <div class="sec-t">归属与命名</div>
+        <el-form-item label="所属客户端" required>
           <el-select v-model="form.clientId" placeholder="选择客户端" style="width: 100%">
             <el-option v-for="c in clients" :key="c.id" :label="`${c.ip}:${c.port}`" :value="c.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="名称"><el-input v-model="form.itemName" /></el-form-item>
-        <el-form-item label="描述"><el-input v-model="form.itemDesc" /></el-form-item>
-        <el-form-item label="日志路径"><el-input v-model="form.logPath" placeholder="/var/log/app/" /></el-form-item>
-        <el-form-item label="文件前缀"><el-input v-model="form.logPrefix" placeholder="app." /></el-form-item>
-        <el-form-item label="文件后缀"><el-input v-model="form.logSuffix" placeholder=".log" /></el-form-item>
-        <el-form-item label="状态">
+        <el-form-item label="名称" required>
+          <el-input v-model="form.itemName" placeholder="日志项名称" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="form.itemDesc" placeholder="用途说明（可选）" />
+        </el-form-item>
+        <div class="sec-t">路径规则</div>
+        <el-form-item label="日志路径">
+          <el-input v-model="form.logPath" placeholder="/var/log/app/" />
+        </el-form-item>
+        <el-form-item label="文件前缀">
+          <el-input v-model="form.logPrefix" placeholder="app." />
+        </el-form-item>
+        <el-form-item label="文件后缀">
+          <el-input v-model="form.logSuffix" placeholder=".log" />
+        </el-form-item>
+        <div class="sec-t">状态</div>
+        <el-form-item label="启用">
           <el-switch
             v-model="statusOn"
             active-value="1"
@@ -316,9 +343,68 @@ function rowClassName({ row }) {
 </script>
 
 <style scoped>
+.search-input {
+  width: 340px;
+  max-width: 100%;
+}
+
+.batch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--brand-50);
+  border: 1px solid var(--brand-100);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  animation: slideIn 0.2s ease;
+}
+.batch-text {
+  color: var(--ink-2);
+}
+.batch-text strong {
+  color: var(--brand-600);
+  font-variant-numeric: tabular-nums;
+}
+
+.head-ico-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.t-ico {
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+.cell-strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.page-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
 /* 全局搜索定位高亮（V2.1-07） */
 :deep(.row-highlighted) > td {
-  background-color: var(--el-color-primary-light-9) !important;
+  background-color: var(--brand-50) !important;
   transition: background-color 0.4s ease;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.15s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 </style>

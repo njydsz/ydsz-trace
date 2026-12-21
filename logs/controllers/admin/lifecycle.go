@@ -58,8 +58,8 @@ func LifecyclePlanHandler(c *gin.Context) {
 type lifecycleApplyReq struct {
 	// Dir 待扫描目录（为空时用默认根目录）
 	Dir string `json:"dir"`
-	// DryRun 是否为干跑（默认 true，避免误操作）
-	DryRun bool `json:"dryRun"`
+	// DryRun 是否为干跑；指针类型用于区分「未传」（默认 true）与「显式 false」。
+	DryRun *bool `json:"dryRun"`
 }
 
 // LifecycleApplyHandler POST /admin/lifecycle/apply
@@ -77,11 +77,14 @@ func LifecycleApplyHandler(c *gin.Context) {
 		dir = defaultLogRoot()
 	}
 
-	// 安全默认：未显式指定 dryRun 时按 true 处理（请求体未带该字段时为零值 false，
-	// 因此用指针区分「未传」与「传 false」）
+	// 安全默认：未显式指定 dryRun 时按 true 处理。
+	// 优先级：请求体显式字段 > URL query > 默认 true。
+	// V2.2-B6 修复：此前只读 query，body 传 {"dryRun":false} 无效。
 	dryRun := true
-	if v, present := c.GetQuery("dryRun"); present && (v == "false" || v == "0") {
-		dryRun = false
+	if req.DryRun != nil {
+		dryRun = *req.DryRun
+	} else if v, present := c.GetQuery("dryRun"); present {
+		dryRun = !(v == "false" || v == "0")
 	}
 
 	policy := perf.DefaultLifecyclePolicy()

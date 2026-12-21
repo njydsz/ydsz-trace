@@ -1,26 +1,27 @@
 <template>
-  <div class="login-root">
-    <!-- 背景装饰 -->
-    <div class="login-bg">
-      <div class="bg-gradient" />
-      <div class="bg-pattern" />
-    </div>
+  <div class="login-wrap">
+    <!-- 左：品牌区 -->
+    <aside class="login-side" data-testid="login-brand">
+      <div class="side-logo flex items-center justify-center">
+        <el-icon :size="24"><Monitor /></el-icon>
+      </div>
+      <h1 class="side-title" data-testid="login-brand-title">Ydsz Trace</h1>
+      <p class="side-sub" data-testid="login-brand-subtitle">AI 驱动的日志排障定位平台</p>
+      <ul class="side-feats">
+        <li v-for="feat in features" :key="feat">
+          <el-icon :size="15"><CircleCheck /></el-icon>
+          <span>{{ feat }}</span>
+        </li>
+      </ul>
+      <p class="side-note">私有化部署 · 数据不出内网 · 单机即可运行</p>
+    </aside>
 
-    <!-- 登录卡片 -->
-    <div class="login-card-wrapper">
+    <!-- 右：表单区 -->
+    <main class="login-main">
       <div class="login-card">
-        <!-- 品牌区 -->
-        <div class="login-brand" data-testid="login-brand">
-          <div class="brand-icon flex items-center justify-center rounded-2xl">
-            <el-icon :size="28" class="brand-icon-inner"><Monitor /></el-icon>
-          </div>
-          <div class="brand-text">
-            <h1 class="brand-title" data-testid="login-brand-title">Ydsz Trace</h1>
-            <p class="brand-subtitle" data-testid="login-brand-subtitle">分布式日志追踪检索控制台</p>
-          </div>
-        </div>
+        <h2 class="card-title">欢迎回来</h2>
+        <p class="card-sub">登录控制台，继续你的日志分析工作</p>
 
-        <!-- 表单区 -->
         <el-form :model="form" label-position="top" @submit.prevent="onSubmit" class="login-form" data-testid="login-form">
           <el-form-item>
             <template #label><span class="form-label">用户名</span></template>
@@ -60,26 +61,25 @@
           </el-button>
         </el-form>
 
-        <!-- 底部信息 -->
         <div class="login-footer">
-          <p class="footer-tip">AI 驱动的日志排障定位平台 v2.0</p>
+          <p class="footer-tip">账号由平台管理员开通；忘记密码请联系管理员重置。</p>
+          <p class="footer-ver">Ydsz Trace v2.0</p>
         </div>
       </div>
-    </div>
+    </main>
   </div>
 </template>
 
 <script setup>
 /**
- * 登录页 v2.0 — 品牌感增强版。
+ * 登录页 V2「暖阳工作台」— 左右分屏。
  *
- * 采用左右分栏布局：左侧品牌展示区 + 右侧登录表单。
- * 背景使用渐变 + 几何装饰。
+ * 左侧深色品牌区（Logo + 定位 + 卖点），右侧浅灰底 + 白色表单卡。
  * 登录成功后写 token，按 router query redirect 回跳。
  */
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { User, Lock, Monitor } from '@element-plus/icons-vue'
+import { User, Lock, Monitor, CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { login } from '@/api/auth'
 import { useAuth } from '@/store/auth'
@@ -89,6 +89,12 @@ const loading = ref(false)
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
+
+const features = [
+  '自然语言检索，跨节点秒级定位',
+  '链路追踪与异常时间线自动归因',
+  '本地嵌入模型，排障全程不出内网',
+]
 
 async function onSubmit() {
   if (!form.value.username || !form.value.password) {
@@ -118,131 +124,176 @@ async function onSubmit() {
 </script>
 
 <style scoped>
-.login-root {
-  position: relative;
+.login-wrap {
+  display: flex;
   min-height: 100vh;
+  background: var(--bg);
+}
+
+/* ===== 左：品牌区 ===== */
+.login-side {
+  width: 360px;
+  flex: none;
+  background: var(--ink);
+  color: #fff;
+  padding: 44px 36px;
+  display: flex;
+  flex-direction: column;
+}
+.side-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: linear-gradient(140deg, var(--brand-500) 0%, var(--brand-700) 100%);
+  box-shadow: 0 6px 16px rgba(232, 69, 44, 0.35);
+}
+.side-title {
+  margin: 20px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.side-sub {
+  margin: 8px 0 0;
+  font-size: var(--fs-base);
+  color: #98a2b3;
+  line-height: 1.5;
+}
+.side-feats {
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.side-feats li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--fs-base);
+  color: #e4e7ec;
+}
+.side-feats .el-icon {
+  color: var(--brand-400);
+  flex-shrink: 0;
+}
+.side-note {
+  margin-top: auto;
+  padding-top: 24px;
+  font-size: var(--fs-sm);
+  color: #667085;
+  line-height: 1.6;
+}
+
+/* ===== 右：表单区 ===== */
+.login-main {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-}
-
-/* ===== 背景 ===== */
-.login-bg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-.bg-gradient {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 40%, #1e40af 70%, #1d4ed8 100%);
-}
-.bg-pattern {
-  position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(circle at 20% 30%, rgba(96, 165, 250, 0.12) 0%, transparent 50%),
-    radial-gradient(circle at 80% 70%, rgba(37, 99, 235, 0.15) 0%, transparent 50%),
-    radial-gradient(circle at 60% 20%, rgba(147, 197, 253, 0.08) 0%, transparent 40%);
-}
-
-/* ===== 卡片 ===== */
-.login-card-wrapper {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 420px;
-  padding: 20px;
+  padding: 32px 24px;
+  min-width: 0;
 }
 .login-card {
-  background: rgba(255, 255, 255, 0.97);
-  border-radius: 20px;
-  padding: 40px 36px 32px;
-  box-shadow:
-    0 25px 50px -12px rgba(0, 0, 0, 0.15),
-    0 0 0 1px rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(8px);
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 36px 34px 30px;
 }
-
-/* ===== 品牌区 ===== */
-.login-brand {
-  text-align: center;
-  margin-bottom: 36px;
-}
-.brand-icon {
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 16px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
-}
-.brand-icon-inner {
-  color: white;
-}
-.brand-title {
-  font-size: 24px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0 0 6px;
-  letter-spacing: -0.02em;
-}
-.brand-subtitle {
-  font-size: 13.5px;
-  color: #64748b;
+.card-title {
   margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.2px;
+}
+.card-sub {
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
 /* ===== 表单 ===== */
+.login-form {
+  margin-top: 24px;
+}
 .login-form :deep(.el-form-item__label) {
   padding-bottom: 4px;
 }
 .form-label {
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--ink-2);
 }
 .login-input :deep(.el-input__wrapper) {
-  border-radius: 10px !important;
+  border-radius: var(--radius-sm) !important;
   padding: 4px 14px !important;
-  box-shadow: 0 0 0 1px #e2e8f0 inset !important;
-}
-.login-input :deep(.el-input__wrapper:hover) {
-  box-shadow: 0 0 0 1px #94a3b8 inset !important;
-}
-.login-input :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 2px #2563eb inset !important;
 }
 
 /* ===== 按钮 ===== */
 .login-btn {
   height: 44px !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-sm) !important;
   font-size: 15px !important;
   font-weight: 600 !important;
   letter-spacing: 0.08em;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-  border: none !important;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-  transition: all 0.2s;
   margin-top: 8px;
-}
-.login-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.4);
-}
-.login-btn:active {
-  transform: translateY(0);
 }
 
 /* ===== 底部 ===== */
 .login-footer {
-  margin-top: 24px;
+  margin-top: 22px;
   text-align: center;
 }
 .footer-tip {
-  font-size: 12px;
-  color: #94a3b8;
+  font-size: var(--fs-sm);
+  color: var(--faint);
   margin: 0;
+  line-height: 1.6;
+}
+.footer-ver {
+  font-size: var(--fs-xs);
+  color: var(--gray-300);
+  margin: 8px 0 0;
+  font-family: var(--mono);
+}
+
+/* ===== 窄屏：品牌区折叠为顶部横条 ===== */
+@media (max-width: 900px) {
+  .login-wrap {
+    flex-direction: column;
+  }
+  .login-side {
+    width: 100%;
+    padding: 20px 24px;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+  }
+  .side-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+  .side-title {
+    margin: 0;
+    font-size: 18px;
+  }
+  .side-sub,
+  .side-feats,
+  .side-note {
+    display: none;
+  }
+  .login-main {
+    padding: 24px 16px;
+  }
+  .login-card {
+    padding: 28px 24px 24px;
+  }
 }
 </style>

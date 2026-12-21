@@ -22,6 +22,7 @@ import (
 
 	models "ydsz-trace/logs/models"
 	"ydsz-trace/pkg/api"
+	"ydsz-trace/pkg/mask"
 
 	"github.com/gin-gonic/gin"
 )
@@ -379,9 +380,12 @@ func ExportReportHandler(c *gin.Context) {
 		report.Markdown = renderReportMarkdown(report)
 	}
 
+	// 导出前统一脱敏（V2.1-09）：简报可能包含手机号/身份证/密钥等敏感片段。
+	safeMarkdown := mask.MaskAll(report.Markdown)
+
 	c.Header("Content-Type", "text/markdown; charset=utf-8")
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="incident-report-%d.md"`, id))
-	c.String(httpStatusOK, "%s", report.Markdown)
+	c.String(httpStatusOK, "%s", safeMarkdown)
 }
 
 // toIncidentReportModel 控制器结构 → 持久化模型。

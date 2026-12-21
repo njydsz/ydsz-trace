@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -34,17 +35,29 @@ const (
 	// ReAct 循环最多 8 步，每步 2048 token 理论峰值 16384。
 	// 设为 12000 留出余量，超出后立即终止循环并基于已有历史生成结论。
 	agentDefaultTokenBudget = 12000
+
+	// agentLLMRetries 单次调用的最大重试次数（指数退避）。
+	agentLLMRetries = 2
+	// agentLLMRetryBaseDelay 首次重试等待时间，之后指数增长。
+	agentLLMRetryBaseDelay = 500 * time.Millisecond
+	// agentMaxTokensPerCall 单次调用输出 token 硬上限，防止异常配置导致成本失控。
+	agentMaxTokensPerCall = 4096
 )
 
 // LLMClient 封装对 chat 模型的调用。
 //
 // 复用 util.NewClientWithTimeout 的共享 HTTP 客户端，超时由调用方通过
 // context 控制，便于 ReAct 循环统一降级。
+//
+// V2.1-06：接入 ModelRouter 降级链与重试：主模型失败后自动尝试备用模型；
+// 网络异常 / 429 / 5xx 自动指数退避重试。
 type LLMClient struct {
-	// model 当前使用的模型配置（空表示不可用）。
+	// model 首选模型配置（空表示不可用）。
 	model *models.LogModelCapability
 	// httpClient 共享 HTTP 客户端。
 	httpClient *http.Client
+	// router 模型路由器（nil 时退化为仅使用 model）。
+	router *ModelRouter
 }
 
 // llmChatMessage OpenAI 兼容 chat message。
@@ -86,6 +99,7 @@ func NewLLMClient() *LLMClient {
 	return &LLMClient{
 		model:      m,
 		httpClient: util.NewClientWithTimeout(agentLLMTimeout),
+		router:     GetGlobalRouter(),
 	}
 }
 
@@ -130,26 +144,78 @@ func (c *LLMClient) Call(ctx context.Context, system, user string) (string, erro
 //
 //	totalTokens += usage
 //	if totalTokens > budget { 终止循环 }
+//
+// V2.1-06：优先走 ModelRouter 降级链（主模型失败自动切备用），
+// 每次尝试内部对网络异常 / 429 / 5xx 做指数退避重试。
 func (c *LLMClient) CallWithUsage(ctx context.Context, system, user string) (string, int, error) {
 	if !c.Available() {
 		return "", 0, fmt.Errorf("LLM 不可用：未配置启用的 chat 模型")
 	}
 
-	// 构造请求体
+	if c.router == nil {
+		return c.callOnce(ctx, c.model, system, user)
+	}
+
+	type callResult struct {
+		text  string
+		token int
+	}
+	res, err := c.router.CallWithFallback(ctx, modelRouteChat, func(ctx context.Context, modelID string) (interface{}, error) {
+		m := resolveChatModelByID(modelID)
+		if m == nil {
+			return nil, fmt.Errorf("模型不可用: %s", modelID)
+		}
+		text, tokens, cerr := c.callOnce(ctx, m, system, user)
+		if cerr != nil {
+			return nil, cerr
+		}
+		return callResult{text: text, token: tokens}, nil
+	})
+	if err != nil {
+		return "", 0, err
+	}
+	r, ok := res.(callResult)
+	if !ok {
+		return "", 0, fmt.Errorf("内部错误：模型调用结果类型异常")
+	}
+	return r.text, r.token, nil
+}
+
+// resolveChatModelByID 按 model_id 在已启用的 chat 模型中查找配置。
+func resolveChatModelByID(modelID string) *models.LogModelCapability {
+	if models.DB == nil || modelID == "" {
+		return nil
+	}
+	list, err := models.GetEnabledModelCapabilities(modelRouteChat)
+	if err != nil {
+		return nil
+	}
+	for i := range list {
+		if list[i].ModelId == modelID {
+			m := list[i]
+			return &m
+		}
+	}
+	return nil
+}
+
+// callOnce 执行单次 LLM 调用，失败时按指数退避重试（仅重试 transient 错误）。
+func (c *LLMClient) callOnce(ctx context.Context, m *models.LogModelCapability, system, user string) (string, int, error) {
 	reqBody := llmChatRequest{
-		Model: c.model.ModelId,
+		Model: m.ModelId,
 		Messages: []llmChatMessage{
 			{Role: "system", Content: system},
 			{Role: "user", Content: user},
 		},
-		Temperature: c.model.Temperature,
-		MaxTokens:   c.model.MaxTokens,
-	}
-	if reqBody.MaxTokens <= 0 {
-		reqBody.MaxTokens = agentDefaultMaxTokens
+		Temperature: m.Temperature,
+		MaxTokens:   m.MaxTokens,
 	}
 	if reqBody.Temperature <= 0 {
 		reqBody.Temperature = 0.3
+	}
+	// 单调用输出上限：防止异常配置或恶意配置导致成本失控（V2.1-06）。
+	if reqBody.MaxTokens <= 0 || reqBody.MaxTokens > agentMaxTokensPerCall {
+		reqBody.MaxTokens = agentMaxTokensPerCall
 	}
 
 	body, err := json.Marshal(reqBody)
@@ -157,45 +223,74 @@ func (c *LLMClient) CallWithUsage(ctx context.Context, system, user string) (str
 		return "", 0, fmt.Errorf("序列化 LLM 请求失败: %w", err)
 	}
 
-	url := resolveLLMEndpoint(c.model, "/v1/chat/completions")
+	var lastErr error
+	for attempt := 0; attempt <= agentLLMRetries; attempt++ {
+		if attempt > 0 {
+			delay := time.Duration(1<<uint(attempt-1)) * agentLLMRetryBaseDelay
+			select {
+			case <-ctx.Done():
+				return "", 0, ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+
+		text, usage, retryable, err := c.doCall(ctx, m, body)
+		if err == nil {
+			return text, usage, nil
+		}
+		lastErr = err
+		if !retryable {
+			return "", 0, err
+		}
+		log.Printf("[agent-llm] 调用失败，准备重试(%d/%d): %v", attempt+1, agentLLMRetries, err)
+	}
+	return "", 0, fmt.Errorf("调用 LLM 失败（已重试 %d 次）: %w", agentLLMRetries, lastErr)
+}
+
+// doCall 执行一次 HTTP 调用；retryable 标记该错误是否值得重试。
+func (c *LLMClient) doCall(ctx context.Context, m *models.LogModelCapability, body []byte) (string, int, bool, error) {
+	url := resolveLLMEndpoint(m, "/v1/chat/completions")
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return "", 0, fmt.Errorf("构造 LLM 请求失败: %w", err)
+		return "", 0, false, fmt.Errorf("构造 LLM 请求失败: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	if c.model.ApiKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+c.model.ApiKey)
+	if m.ApiKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+m.ApiKey)
 	}
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return "", 0, fmt.Errorf("调用 LLM 失败: %w", err)
+		return "", 0, true, fmt.Errorf("调用 LLM 失败: %w", err)
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
 	}()
 
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+		return "", 0, true, fmt.Errorf("LLM 返回可重试状态码: %d", resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
-		return "", 0, fmt.Errorf("LLM 返回非 200 状态码: %d", resp.StatusCode)
+		return "", 0, false, fmt.Errorf("LLM 返回非 200 状态码: %d", resp.StatusCode)
 	}
 
 	var parsed llmChatResponse
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return "", 0, fmt.Errorf("解析 LLM 响应失败: %w", err)
+		return "", 0, false, fmt.Errorf("解析 LLM 响应失败: %w", err)
 	}
 	if parsed.Error != nil && parsed.Error.Message != "" {
-		return "", 0, fmt.Errorf("LLM 返回错误: %s", parsed.Error.Message)
+		return "", 0, false, fmt.Errorf("LLM 返回错误: %s", parsed.Error.Message)
 	}
 	if len(parsed.Choices) == 0 {
-		return "", 0, fmt.Errorf("LLM 响应为空")
+		return "", 0, false, fmt.Errorf("LLM 响应为空")
 	}
 
 	usage := 0
 	if parsed.Usage != nil {
 		usage = parsed.Usage.CompletionTokens
 	}
-	return strings.TrimSpace(parsed.Choices[0].Message.Content), usage, nil
+	return strings.TrimSpace(parsed.Choices[0].Message.Content), usage, false, nil
 }
 
 // resolveLLMEndpoint 拼接 LLM API 端点。

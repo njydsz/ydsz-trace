@@ -26,8 +26,11 @@
 package logs
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	models "ydsz-trace/logs/models"
 )
 
 // 证据引用常量。
@@ -208,9 +211,59 @@ func collectAllEvidence(result *ReasoningResult) []EvidenceRef {
 
 // extractEvidenceFromToolCall 从单条工具调用记录提取证据。
 //
-// 工具结果以 ResultSummary 形式存储（已截断），这里将其转为证据引用。
-// 完整结果未持久化，因此 Summary 即 Quote。
+// V2.1-07：优先解析 FullResult（完整结果 JSON），按工具结果形态分派到对应的
+// 结构化构造器（日志行 / 模板 / 异常 / 统计），使证据可回溯到行级原文；
+// 旧记录无 FullResult 时回退为摘要型单条引用。
 func extractEvidenceFromToolCall(call ToolCallRecord) []EvidenceRef {
+	if call.FullResult != "" {
+		var probe map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(call.FullResult), &probe); err == nil {
+			if _, ok := probe["lines"]; ok {
+				var r searchLogsResult
+				if json.Unmarshal([]byte(call.FullResult), &r) == nil {
+					return buildEvidenceFromSearch(&r)
+				}
+			}
+			if _, ok := probe["topPatterns"]; ok {
+				var r aggStatsResult
+				if json.Unmarshal([]byte(call.FullResult), &r) == nil {
+					return buildEvidenceFromStats(&r)
+				}
+			}
+			if _, ok := probe["templates"]; ok {
+				var r listTemplatesResult
+				if json.Unmarshal([]byte(call.FullResult), &r) == nil {
+					return buildEvidenceFromTemplate(r.Templates)
+				}
+			}
+			if _, ok := probe["anomalies"]; ok {
+				var r getAnomaliesResult
+				if json.Unmarshal([]byte(call.FullResult), &r) == nil {
+					return buildEvidenceFromAnomaly(r.Anomalies)
+				}
+			}
+			if _, ok := probe["refLine"]; ok {
+				var r models.ContextResult
+				if json.Unmarshal([]byte(call.FullResult), &r) == nil {
+					// 按真实文件顺序拼接：before（倒序需翻转）→ ref → after
+					lines := make([]string, 0, len(r.BeforeLines)+1+len(r.AfterLines))
+					for i := len(r.BeforeLines) - 1; i >= 0; i-- {
+						lines = append(lines, r.BeforeLines[i])
+					}
+					lines = append(lines, r.RefLine)
+					lines = append(lines, r.AfterLines...)
+					refs := buildEvidenceFromContext(lines)
+					// RefID 使用真实行号（与 collectEvidenceFromHistory 口径一致）
+					base := len(r.BeforeLines)
+					for i := range refs {
+						refs[i].RefID = fmt.Sprintf("line-%d", base+i+1)
+					}
+					return refs
+				}
+			}
+		}
+	}
+
 	if call.ResultSummary == "" {
 		return nil
 	}

@@ -58,10 +58,12 @@ func RecoveryWithRecovery() gin.HandlerFunc {
 			if r := recover(); r != nil {
 				traceID, _ := c.Get(traceIDContext)
 				log.Printf("[panic] traceId=%v path=%s error=%v", traceID, c.Request.URL.Path, r)
-				c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
-					"code":    "500",
-					"message": "服务端内部错误",
-				})
+			// V2.1-09：panic 属于服务端错误，应返回 500 + 数字业务码，
+			// 与 pkg/api.Fail 的语义保持一致（历史实现误用 400 + 字符串码）。
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+				"code":    500,
+				"message": "服务端内部错误",
+			})
 			}
 		}()
 		c.Next()

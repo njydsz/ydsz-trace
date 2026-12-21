@@ -1,18 +1,25 @@
 <template>
-  <div>
-    <!-- 统一页面头部 -->
-    <div class="page-header mb-5">
-      <h2 class="page-header__title">
-        <span class="page-header__icon" style="background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);">
-          <el-icon :size="18"><List /></el-icon>
-        </span>
-        检索任务归档
-      </h2>
-      <p class="page-header__subtitle">查看历史检索任务状态与结果，支持重试与清理</p>
+  <div class="tasks-page">
+    <!-- 页头 -->
+    <div class="page-head">
+      <div class="ph-l head-ico-wrap">
+        <span class="col-ico"><el-icon :size="16"><List /></el-icon></span>
+        <div>
+          <h2>检索任务归档</h2>
+          <p class="desc">查看历史检索任务状态与结果，支持重试与清理</p>
+        </div>
+      </div>
     </div>
 
-    <div class="flex items-center gap-3 mb-4">
-      <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 160px" @change="onFilterChange">
+    <!-- 筛选条 -->
+    <div class="filter-bar">
+      <el-select
+        v-model="statusFilter"
+        placeholder="全部状态"
+        clearable
+        class="status-select"
+        @change="onFilterChange"
+      >
         <el-option label="全部状态" value="" />
         <el-option label="执行中" value="running" />
         <el-option label="成功" value="success" />
@@ -20,35 +27,38 @@
         <el-option label="排队中" value="pending" />
         <el-option label="已清理" value="purged" />
       </el-select>
-      <el-button :icon="Refresh" @click="loadTasks" :loading="loading">刷新</el-button>
-      <span class="text-gray-500 text-sm" v-if="hasInflightTask">
-        存在运行中任务，自动每 3 秒刷新
-      </span>
+      <div class="sp">
+        <span v-if="hasInflightTask" class="hint">存在运行中任务，自动每 3 秒刷新</span>
+        <el-button :icon="Refresh" :loading="loading" @click="loadTasks">刷新</el-button>
+      </div>
     </div>
 
+    <!-- 主表 -->
     <el-table :data="list" v-loading="loading" stripe border>
-      <el-table-column prop="taskNo" label="任务编号" min-width="200" sortable />
+      <el-table-column prop="taskNo" label="任务编号" min-width="200" sortable>
+        <template #default="{ row }"><span class="mono">{{ row.taskNo }}</span></template>
+      </el-table-column>
       <el-table-column prop="itemName" label="日志项" min-width="140" show-overflow-tooltip />
       <el-table-column prop="logDate" label="日期" width="110" />
       <el-table-column label="关键词" min-width="160" show-overflow-tooltip>
         <template #default="{ row }">
-          <span class="text-gray-700">{{ summaryOf(row) }}</span>
+          <span class="cell-strong">{{ summaryOf(row) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="110">
+      <el-table-column label="状态" width="110" align="center">
         <template #default="{ row }">
           <el-tag :type="statusType(row.status)" effect="light" round>
             {{ statusText(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="节点" width="100" align="center">
+      <el-table-column label="节点" width="100" align="right" class-name="num">
         <template #default="{ row }">
           <span>{{ row.nodeDone }}/{{ row.nodeTotal }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="matchCount" label="匹配行数" width="110" align="center" sortable />
-      <el-table-column prop="maxLines" label="上限" width="90" align="center" />
+      <el-table-column prop="matchCount" label="匹配行数" width="110" align="right" class-name="num" sortable />
+      <el-table-column prop="maxLines" label="上限" width="90" align="right" class-name="num" />
       <el-table-column prop="createdTime" label="创建时间" width="170" sortable />
       <el-table-column prop="finishedTime" label="结束时间" width="170">
         <template #default="{ row }">
@@ -57,23 +67,19 @@
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
-          <el-button link size="small" :icon="View" @click="onViewDetail(row)">详情</el-button>
-          <el-button
-            link
-            size="small"
-            type="warning"
-            :icon="RefreshRight"
-            :disabled="!canRetry(row)"
-            @click="onRetry(row)"
-          >
-            重试
-          </el-button>
-          <el-button link size="small" type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
+          <div class="t-acts">
+            <button class="t-act g" @click="onViewDetail(row)"><el-icon class="t-ico"><View /></el-icon>详情</button>
+            <button class="t-act" :class="{ dis: !canRetry(row) }" :disabled="!canRetry(row)" @click="onRetry(row)"><el-icon class="t-ico"><RefreshRight /></el-icon>重试</button>
+            <button class="t-act red" @click="onDelete(row)"><el-icon class="t-ico"><Delete /></el-icon>删除</button>
+          </div>
         </template>
       </el-table-column>
+      <template #empty>
+        <div class="empty">暂无检索任务，调整筛选条件或稍后刷新</div>
+      </template>
     </el-table>
 
-    <div class="flex justify-end mt-4">
+    <div class="page-bar">
       <el-pagination
         v-model:current-page="pageNo"
         v-model:page-size="pageSize"
@@ -86,9 +92,9 @@
       />
     </div>
 
-    <!-- 任务详情 dialog -->
+    <!-- 任务详情 -->
     <el-dialog v-model="detailVisible" :title="`任务详情 ${selectedTask?.taskNo || ''}`" width="640px">
-      <pre v-if="selectedTask" class="bg-slate-50 text-xs p-4 rounded overflow-auto max-h-96">{{ JSON.stringify(selectedTask, null, 2) }}</pre>
+      <pre v-if="selectedTask" class="task-json">{{ JSON.stringify(selectedTask, null, 2) }}</pre>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
@@ -268,3 +274,44 @@ onBeforeUnmount(() => {
   stopPolling()
 })
 </script>
+
+<style scoped>
+.status-select {
+  width: 170px;
+}
+.hint {
+  font-size: var(--fs-sm);
+  color: var(--faint);
+}
+.head-ico-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.t-ico {
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+.cell-strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.page-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.task-json {
+  margin: 0;
+  max-height: 384px;
+  overflow: auto;
+  padding: 14px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+</style>

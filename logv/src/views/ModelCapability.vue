@@ -1,397 +1,206 @@
 <template>
-  <div>
-    <!-- 统一页面头部 -->
-    <div class="page-header mb-5">
-      <div class="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 class="page-header__title">
-            <span class="page-header__icon" style="background: linear-gradient(135deg, #8b5cf6, #7c3aed); box-shadow: 0 2px 8px rgba(139, 92, 246, 0.2);">
-              <svg :width="18" :height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
-              </svg>
-            </span>
-            模型能力配置
-          </h2>
-          <p class="page-header__subtitle">管理 AI 模型接入参数，支持对话(chat)、向量嵌入(embedding)、重排序(rerank) 三类能力</p>
-        </div>
-        <button
-          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 active:bg-brand-800 transition-colors shadow-sm"
-          @click="openAdd"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <div class="mc-page">
+    <!-- 页头 -->
+    <div class="page-head">
+      <div class="ph-l">
+        <h2>模型能力配置</h2>
+        <p class="desc">管理 AI 模型接入参数，支持对话(chat)、向量嵌入(embedding)、重排序(rerank) 三类能力</p>
+      </div>
+      <div class="page-tools">
+        <el-button type="primary" @click="openAdd">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
           新增配置
-        </button>
+        </el-button>
       </div>
     </div>
 
     <!-- 主卡片 -->
-    <div class="rounded-xl bg-white shadow-card border border-gray-200/60 p-5">
-      <!-- 过滤区 -->
-      <div class="flex items-center gap-3 mb-4 flex-wrap">
-        <div class="relative" style="max-width: 280px; width: 100%">
-          <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-400">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-          </div>
-          <input
-            v-model="searchText"
-            type="text"
-            placeholder="搜索名称、模型、提供商"
-            class="w-full pl-9 pr-8 py-2 text-sm border border-gray-200 rounded-lg bg-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-          />
-          <button
-            v-if="searchText"
-            class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600"
-            @click="searchText = ''"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-        <div class="inline-flex rounded-lg border border-gray-200 overflow-hidden">
+    <el-card shadow="never" class="mc-card">
+      <!-- 筛选条 -->
+      <div class="filter-bar">
+        <el-input
+          v-model="searchText"
+          placeholder="搜索名称、模型、提供商"
+          clearable
+          class="mc-search"
+        />
+        <div class="mc-seg">
           <button
             v-for="opt in [{label:'全部',value:''},{label:'对话',value:'chat'},{label:'嵌入',value:'embedding'},{label:'重排序',value:'rerank'}]"
             :key="opt.value"
-            :class="[
-              'px-3 py-1.5 text-sm font-medium transition-colors',
-              capabilityFilter === opt.value
-                ? 'bg-brand-600 text-white'
-                : 'bg-white text-gray-600 hover:bg-gray-50'
-            ]"
+            class="mc-seg-btn"
+            :class="{ on: capabilityFilter === opt.value }"
             @click="capabilityFilter = opt.value; onCapabilityFilterChange()"
           >
             {{ opt.label }}
           </button>
         </div>
+        <div class="sp">
+          <span class="mc-total">共 {{ total }} 条</span>
+          <button class="t-act g" @click="searchText = ''; capabilityFilter = ''; onCapabilityFilterChange()">重置</button>
+        </div>
       </div>
 
       <!-- 骨架屏 -->
-      <div v-if="loading && list.length === 0" class="space-y-3">
-        <div v-for="i in 6" :key="i" class="flex items-center gap-3 animate-pulse">
-          <div class="h-4 w-1/8 rounded bg-gray-200" />
-          <div class="h-4 w-1/4 rounded bg-gray-200" />
-          <div class="h-4 w-1/6 rounded bg-gray-200" />
-          <div class="h-4 w-1/6 rounded bg-gray-200" />
-          <div class="h-4 w-1/12 rounded bg-gray-200" />
-          <div class="h-4 w-1/12 rounded bg-gray-200" />
-        </div>
-      </div>
+      <el-skeleton :rows="6" animated v-if="loading && list.length === 0" />
 
       <!-- 数据表格 -->
-      <div v-if="!(loading && list.length === 0)" class="overflow-x-auto">
-        <table v-if="list.length > 0" class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-gray-100 bg-gray-50/60">
-              <th class="px-3 py-2.5 text-left font-semibold text-xs text-gray-500 uppercase tracking-wide w-[70px]">ID</th>
-              <th class="px-3 py-2.5 text-left font-semibold text-xs text-gray-500 uppercase tracking-wide">配置名称</th>
-              <th class="px-3 py-2.5 text-left font-semibold text-xs text-gray-500 uppercase tracking-wide w-[110px]">提供商</th>
-              <th class="px-3 py-2.5 text-left font-semibold text-xs text-gray-500 uppercase tracking-wide">模型 ID</th>
-              <th class="px-3 py-2.5 text-left font-semibold text-xs text-gray-500 uppercase tracking-wide w-[100px]">能力类型</th>
-              <th class="px-3 py-2.5 text-center font-semibold text-xs text-gray-500 uppercase tracking-wide w-[70px]">温度</th>
-              <th class="px-3 py-2.5 text-center font-semibold text-xs text-gray-500 uppercase tracking-wide w-[100px]">最大 Token</th>
-              <th class="px-3 py-2.5 text-center font-semibold text-xs text-gray-500 uppercase tracking-wide w-[80px]">状态</th>
-              <th class="px-3 py-2.5 text-center font-semibold text-xs text-gray-500 uppercase tracking-wide w-[90px]">连通性</th>
-              <th class="px-3 py-2.5 text-center font-semibold text-xs text-gray-500 uppercase tracking-wide w-[160px]">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(row, idx) in list"
-              :key="row.id"
-              class="border-b border-gray-50 hover:bg-brand-50/30 transition-colors"
-              :class="idx % 2 === 1 ? 'bg-gray-50/30' : ''"
+      <el-table v-if="!(loading && list.length === 0)" :data="list" v-loading="loading" stripe border class="mc-table">
+        <el-table-column prop="id" label="ID" width="70" align="right" class-name="num" />
+        <el-table-column prop="name" label="配置名称" min-width="150" show-overflow-tooltip />
+        <el-table-column label="提供商" width="110">
+          <template #default="{ row }">
+            <span class="mc-provider">{{ providerLabel(row.provider) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="modelId" label="模型 ID" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }"><span class="mono">{{ row.modelId }}</span></template>
+        </el-table-column>
+        <el-table-column label="能力类型" width="110" align="center">
+          <template #default="{ row }">
+            <span :class="capabilityTagClass(row.capability)" class="pill">
+              {{ capabilityLabel(row.capability) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="温度" width="80" align="right" class-name="num">
+          <template #default="{ row }">{{ row.temperature }}</template>
+        </el-table-column>
+        <el-table-column label="最大 Token" width="110" align="right" class-name="num">
+          <template #default="{ row }">{{ formatMaxTokens(row.maxTokens) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="100" align="center">
+          <template #default="{ row }">
+            <button
+              class="pill mc-status"
+              :class="row.enabled === 1 ? 'p-green' : 'p-gray'"
+              @click="toggleStatus(row)"
             >
-              <td class="px-3 py-2.5 text-gray-600">{{ row.id }}</td>
-              <td class="px-3 py-2.5 text-gray-900 font-medium max-w-[140px] truncate" :title="row.name">{{ row.name }}</td>
-              <td class="px-3 py-2.5">
-                <span class="inline-flex items-center rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
-                  {{ providerLabel(row.provider) }}
-                </span>
-              </td>
-              <td class="px-3 py-2.5 text-gray-600 font-mono text-xs max-w-[160px] truncate" :title="row.modelId">{{ row.modelId }}</td>
-              <td class="px-3 py-2.5">
-                <span :class="capabilityTagClass(row.capability)" class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium">
-                  {{ capabilityLabel(row.capability) }}
-                </span>
-              </td>
-              <td class="px-3 py-2.5 text-center text-gray-600">{{ row.temperature }}</td>
-              <td class="px-3 py-2.5 text-center text-gray-600">{{ formatMaxTokens(row.maxTokens) }}</td>
-              <td class="px-3 py-2.5 text-center">
-                <button
-                  :class="[
-                    'relative inline-flex h-5 w-9 items-center rounded-full transition-colors',
-                    row.enabled === 1 ? 'bg-brand-600' : 'bg-gray-300'
-                  ]"
-                  @click="toggleStatus(row)"
-                >
-                  <span
-                    :class="[
-                      'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform',
-                      row.enabled === 1 ? 'translate-x-4.5' : 'translate-x-1'
-                    ]"
-                  />
-                </button>
-              </td>
-              <td class="px-3 py-2.5 text-center">
-                <button
-                  :class="[
-                    'text-xs font-medium transition-colors',
-                    row._selfCheckStatus === 'ok' ? 'text-green-600 hover:text-green-700' :
-                    row._selfCheckStatus === 'fail' ? 'text-red-600 hover:text-red-700' :
-                    'text-gray-500 hover:text-brand-600'
-                  ]"
-                  :disabled="row._selfChecking"
-                  @click="handleSelfCheck(row)"
-                >
-                  <span v-if="row._selfChecking" class="inline-flex items-center gap-1">
-                    <svg class="animate-spin h-3 w-3" viewBox="0 0 24 24" fill="none">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-                    </svg>
-                    检测中
-                  </span>
-                  <span v-else>{{ selfCheckLabel(row) }}</span>
-                </button>
-              </td>
-              <td class="px-3 py-2.5 text-center">
-                <button class="text-brand-600 hover:text-brand-700 text-xs font-medium mr-2" @click="openEdit(row)">编辑</button>
-                <button class="text-red-600 hover:text-red-700 text-xs font-medium" @click="remove(row)">删除</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <!-- 空状态 -->
-        <div v-if="list.length === 0 && !loading" class="text-center py-12">
-          <svg class="mx-auto h-12 w-12 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>
-          </svg>
-          <p class="mt-2 text-sm text-gray-500">暂无模型能力配置</p>
-        </div>
-      </div>
+              {{ row.enabled === 1 ? '启用' : '停用' }}
+            </button>
+          </template>
+        </el-table-column>
+        <el-table-column label="连通性" width="110" align="center">
+          <template #default="{ row }">
+            <button
+              class="mc-check"
+              :class="row._selfCheckStatus"
+              :disabled="row._selfChecking"
+              @click="handleSelfCheck(row)"
+            >
+              <span v-if="row._selfChecking" class="mc-spin"></span>
+              <span v-else>{{ selfCheckLabel(row) }}</span>
+            </button>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" fixed="right" align="center">
+          <template #default="{ row }">
+            <div class="t-acts">
+              <button class="t-act" @click="openEdit(row)">编辑</button>
+              <button class="t-act red" @click="remove(row)">删除</button>
+            </div>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <div class="empty">暂无模型能力配置，<span class="act" @click="openAdd">新增配置</span></div>
+        </template>
+      </el-table>
 
       <!-- 分页 -->
-      <div v-if="list.length > 0" class="flex items-center justify-between mt-4 flex-wrap gap-3">
-        <div class="flex items-center gap-2 text-sm text-gray-500">
-          <span>共 {{ total }} 条</span>
-          <select
-            :value="limit"
-            class="border border-gray-200 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-            @change="limit = Number($event.target.value); page = 1; load()"
-          >
-            <option :value="10">10 条/页</option>
-            <option :value="20">20 条/页</option>
-            <option :value="50">50 条/页</option>
-          </select>
-        </div>
-        <div class="flex items-center gap-1">
-          <button
-            :disabled="page <= 1"
-            class="px-2 py-1 text-sm border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            @click="page--; load()"
-          >
-            上一页
-          </button>
-          <span class="px-3 py-1 text-sm text-gray-600">
-            {{ page }} / {{ Math.max(1, Math.ceil(total / limit)) }}
-          </span>
-          <button
-            :disabled="page >= Math.ceil(total / limit)"
-            class="px-2 py-1 text-sm border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            @click="page++; load()"
-          >
-            下一页
-          </button>
-        </div>
+      <div v-if="list.length > 0" class="mc-page-bar">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="limit"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          background
+          @current-change="load"
+          @size-change="limit = $event; page = 1; load()"
+        />
       </div>
-    </div>
+    </el-card>
 
-    <!-- 新增/编辑模态框 -->
-    <Teleport to="body">
-      <div v-if="dialogVisible" class="fixed inset-0 z-[2000] flex items-center justify-center">
-        <div class="absolute inset-0 bg-black/40" @click="dialogVisible = false" />
-        <div class="relative bg-white rounded-2xl shadow-xl w-[560px] max-w-[90vw] max-h-[85vh] overflow-y-auto">
-          <!-- 模态头部 -->
-          <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-            <h3 class="text-base font-semibold text-gray-900">
-              {{ isEdit ? '编辑模型能力配置' : '新增模型能力配置' }}
-            </h3>
-            <button class="text-gray-400 hover:text-gray-600 transition-colors" @click="dialogVisible = false">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
-            </button>
+    <!-- 新增/编辑 -->
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑模型能力配置' : '新增模型能力配置'" width="560px">
+      <el-form :model="form" label-width="90px">
+        <div class="sec-t">基本信息</div>
+        <el-form-item label="配置名称" required>
+          <el-input v-model="form.name" maxlength="64" placeholder="如：GPT-4o、本地 Embedding" />
+          <div class="hint">长度 2~64 字符</div>
+        </el-form-item>
+        <el-form-item label="提供商" required>
+          <el-select v-model="form.provider" style="width: 100%">
+            <el-option value="openai">OpenAI</el-option>
+            <el-option value="anthropic">Anthropic</el-option>
+            <el-option value="ollama">Ollama (本地)</el-option>
+            <el-option value="custom">自定义</el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="模型 ID" required>
+          <el-input v-model="form.modelId" placeholder="如 gpt-4o, claude-3-sonnet" />
+        </el-form-item>
+        <el-form-item label="能力类型" required>
+          <div class="mc-caps">
+            <label v-for="cap in [{v:'chat',l:'对话'},{v:'embedding',l:'向量嵌入'},{v:'rerank',l:'重排序'}]" :key="cap.v" class="mc-cap">
+              <input type="radio" v-model="form.capability" :value="cap.v" />
+              <span>{{ cap.l }}</span>
+            </label>
           </div>
-          <!-- 表单区域 -->
-          <div class="px-6 py-5 space-y-4">
-            <!-- 配置名称 -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">配置名称</label>
-              <input
-                v-model="form.name"
-                type="text"
-                placeholder="如：GPT-4o、本地 Embedding"
-                maxlength="64"
-                class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-              />
-              <div class="form-hint">长度 2~64 字符</div>
-            </div>
-            <!-- 提供商 -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">提供商</label>
-              <select
-                v-model="form.provider"
-                class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-              >
-                <option value="openai">OpenAI</option>
-                <option value="anthropic">Anthropic</option>
-                <option value="ollama">Ollama (本地)</option>
-                <option value="custom">自定义</option>
-              </select>
-            </div>
-            <!-- 模型 ID -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">模型 ID</label>
-              <input
-                v-model="form.modelId"
-                type="text"
-                placeholder="如 gpt-4o, claude-3-sonnet"
-                class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-              />
-            </div>
-            <!-- 能力类型 -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-2">能力类型</label>
-              <div class="flex gap-4">
-                <label v-for="cap in [{v:'chat',l:'对话'},{v:'embedding',l:'向量嵌入'},{v:'rerank',l:'重排序'}]" :key="cap.v" class="flex items-center gap-1.5 cursor-pointer">
-                  <input type="radio" v-model="form.capability" :value="cap.v" class="accent-brand-600" />
-                  <span class="text-sm text-gray-700">{{ cap.l }}</span>
-                </label>
-              </div>
-            </div>
-            <!-- API 密钥 -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">API 密钥</label>
-              <div class="relative">
-                <input
-                  v-model="form.apiKey"
-                  :type="apiKeyVisible ? 'text' : 'password'"
-                  placeholder="留空表示不修改（编辑时）"
-                  class="w-full px-3 py-2 pr-10 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-                />
-                <button
-                  type="button"
-                  class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600"
-                  @click="apiKeyVisible = !apiKeyVisible"
-                >
-                  <svg v-if="apiKeyVisible" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/>
-                    <line x1="1" y1="1" x2="23" y2="23"/>
-                  </svg>
-                  <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                  </svg>
-                </button>
-              </div>
-              <div class="form-hint">密钥将以加密形式存储</div>
-            </div>
-            <!-- API 端点 -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">API 端点</label>
-              <input
-                v-model="form.baseUrl"
-                type="text"
-                placeholder="留空使用提供商默认端点"
-                class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-              />
-            </div>
-            <!-- 采样温度 -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">采样温度: {{ form.temperature }}</label>
-              <input
-                v-model.number="form.temperature"
-                type="range"
-                min="0"
-                max="2"
-                step="0.1"
-                class="w-full accent-brand-600"
-              />
-              <div class="flex justify-between text-xs text-gray-400">
-                <span>0</span><span>1</span><span>2</span>
-              </div>
-            </div>
-            <!-- 最大 Token -->
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">最大 Token</label>
-              <div class="flex items-center gap-2">
-                <button
-                  class="w-8 h-8 flex items-center justify-center border border-gray-200 rounded text-gray-600 hover:bg-gray-50 transition-colors"
-                  @click="form.maxTokens = Math.max(256, form.maxTokens - 512)"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </button>
-                <input
-                  v-model.number="form.maxTokens"
-                  type="number"
-                  min="256"
-                  max="128000"
-                  step="512"
-                  class="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg text-center focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-                />
-                <button
-                  class="w-8 h-8 flex items-center justify-center border border-gray-200 rounded text-gray-600 hover:bg-gray-50 transition-colors"
-                  @click="form.maxTokens = Math.min(128000, form.maxTokens + 512)"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </button>
-              </div>
-            </div>
-            <!-- 状态 -->
-            <div class="flex items-center justify-between">
-              <label class="text-sm font-medium text-gray-700">状态</label>
-              <button
-                :class="[
-                  'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',
-                  form.enabled === 1 ? 'bg-brand-600' : 'bg-gray-300'
-                ]"
-                @click="form.enabled = form.enabled === 1 ? 0 : 1"
-              >
-                <span
-                  :class="[
-                    'inline-block h-4 w-4 rounded-full bg-white shadow transition-transform',
-                    form.enabled === 1 ? 'translate-x-5' : 'translate-x-1'
-                  ]"
-                />
+        </el-form-item>
+
+        <div class="sec-t">接口配置</div>
+        <el-form-item label="API 密钥">
+          <el-input
+            v-model="form.apiKey"
+            :type="apiKeyVisible ? 'text' : 'password'"
+            placeholder="留空表示不修改（编辑时）"
+          >
+            <template #append>
+              <button type="button" class="hint-btn" @click="apiKeyVisible = !apiKeyVisible">
+                <svg v-if="apiKeyVisible" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+                <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
               </button>
-            </div>
-          </div>
-          <!-- 模态底部 -->
-          <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100">
-            <button
-              class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
-              @click="dialogVisible = false"
-            >
-              取消
-            </button>
-            <button
-              class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              :disabled="saving"
-              @click="save"
-            >
-              <svg v-if="saving" class="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-              </svg>
-              保存
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+            </template>
+          </el-input>
+          <div class="hint">密钥将以加密形式存储</div>
+        </el-form-item>
+        <el-form-item label="API 端点">
+          <el-input v-model="form.baseUrl" placeholder="留空使用提供商默认端点" />
+        </el-form-item>
+
+        <div class="sec-t">参数</div>
+        <el-form-item label="采样温度">
+          <el-input v-model.number="form.temperature" type="number" :min="0" :max="2" :step="0.1" class="mc-temp" />
+          <div class="hint">当前 {{ form.temperature }}</div>
+        </el-form-item>
+        <el-form-item label="最大 Token">
+          <el-input-number v-model="form.maxTokens" :min="256" :max="128000" :step="512" />
+        </el-form-item>
+
+        <div class="sec-t">状态</div>
+        <el-form-item label="启用">
+          <el-switch
+            v-model="form.enabled"
+            :active-value="1"
+            :inactive-value="0"
+            active-text="启用"
+            inactive-text="停用"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -449,14 +258,14 @@ function capabilityLabel(cap) {
   return map[cap] || cap
 }
 
-// capabilityTagClass 返回能力类型对应的 Tailwind 色块样式。
+// capabilityTagClass 返回能力类型对应的徽标样式。
 function capabilityTagClass(cap) {
   const map = {
-    chat: 'bg-brand-100 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300',
-    embedding: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-    rerank: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+    chat: 'cap-chat',
+    embedding: 'cap-embedding',
+    rerank: 'cap-rerank',
   }
-  return map[cap] || 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+  return map[cap] || 'cap-default'
 }
 
 // formatMaxTokens 格式化 Token 数显示。
@@ -632,33 +441,147 @@ onMounted(load)
 </script>
 
 <style scoped>
-.page-header__icon {
+.mc-search {
+  width: 280px;
+  max-width: 100%;
+}
+.mc-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--gray-100);
+  border-radius: var(--radius-sm);
+}
+.mc-seg-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--muted);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.mc-seg-btn:hover {
+  color: var(--ink-2);
+}
+.mc-seg-btn.on {
+  background: var(--panel);
+  color: var(--brand-600);
+  font-weight: 650;
+  box-shadow: var(--shadow-sm);
+}
+.mc-total {
+  font-size: var(--fs-sm);
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-provider {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--line-2);
+  border-radius: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  color: var(--ink-2);
+}
+.pill.mc-status {
+  cursor: pointer;
+  border: 0;
+  font-family: inherit;
+}
+.mc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--muted);
+}
+.mc-check:hover {
+  color: var(--brand-600);
+}
+.mc-check.ok {
+  color: var(--ok);
+}
+.mc-check.fail {
+  color: var(--danger);
+}
+.mc-check:disabled {
+  cursor: default;
+}
+.mc-spin {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--brand-200);
+  border-top-color: var(--brand-500);
+  border-radius: 50%;
+  animation: mc-spin 0.8s linear infinite;
+}
+@keyframes mc-spin {
+  to { transform: rotate(360deg); }
+}
+
+.mc-caps {
+  display: flex;
+  gap: 16px;
+}
+.mc-cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: var(--fs-base);
+  color: var(--ink-2);
+}
+.mc-cap input {
+  accent-color: var(--brand-600);
+}
+.mc-temp {
+  width: 120px;
+}
+.hint {
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  line-height: 1.5;
+  margin-top: 4px;
+}
+.hint-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  color: white;
-  margin-right: 10px;
-  vertical-align: middle;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--faint);
+  padding: 0 4px;
 }
-.page-header__title {
-  font-size: 18px;
-  font-weight: 700;
-  margin: 0;
+.hint-btn:hover {
+  color: var(--ink-2);
+}
+
+/* 表单分区标题与字段标签 */
+.sec-t {
+  margin-top: 6px;
+}
+:deep(.el-form-item__label) {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+:deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.mc-page-bar {
   display: flex;
-  align-items: center;
-}
-.page-header__subtitle {
-  font-size: 13px;
-  color: var(--text-muted);
-  margin: 4px 0 0 46px;
-}
-.form-hint {
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.5;
-  margin-top: 4px;
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 </style>

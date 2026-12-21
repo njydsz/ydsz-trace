@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full chat-layout">
+  <div class="chat-layout">
     <!-- 会话列表侧边栏（非移动端显示） -->
     <aside v-if="!isMobile" class="conversation-sidebar flex-shrink-0" data-testid="conversation-sidebar">
       <div class="sidebar-header">
@@ -22,14 +22,28 @@
             <span class="conv-time">{{ formatConvTime(conv.updatedTime) }}</span>
           </div>
         </div>
-        <div v-if="conversations.length === 0 && !convLoading" class="text-center text-xs text-muted py-8">
-          暂无历史会话
-        </div>
+        <div v-if="conversations.length === 0 && !convLoading" class="empty">暂无历史会话</div>
       </div>
     </aside>
 
     <!-- 对话主区 -->
-    <div class="flex flex-col flex-1 min-w-0">
+    <div class="chat-main flex flex-col flex-1 min-w-0">
+      <!-- 顶部说明：副标题 -->
+      <div class="wb-head">
+        <div class="col-ico wb-logo">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+          </svg>
+        </div>
+        <div class="wb-head-t">
+          <h1>日志检索助手</h1>
+          <p class="sub">用自然语言描述你想查什么，AI 自动转换为检索条件并分析日志</p>
+        </div>
+        <div class="wb-head-r">
+          <button class="t-act" @click="handleNewConversation">新建会话</button>
+        </div>
+      </div>
+
       <!-- 对话区 -->
       <div
         ref="chatContainerRef"
@@ -39,13 +53,8 @@
         ]"
       >
         <!-- 欢迎界面 -->
-        <div v-if="messages.length === 0" class="welcome-screen h-full flex flex-col items-center justify-center">
+        <div v-if="messages.length === 0" class="welcome-screen">
           <div class="welcome-content text-center" data-testid="conversation-welcome">
-            <div class="welcome-icon flex items-center justify-center rounded-2xl mx-auto mb-5">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
-              </svg>
-            </div>
             <h2 class="welcome-title" data-testid="conversation-welcome-title">你好！我是日志检索助手</h2>
             <p class="welcome-desc mt-2" data-testid="conversation-welcome-desc">你可以用自然语言描述你想查什么</p>
             <div class="welcome-examples mt-5 flex flex-wrap justify-center gap-2">
@@ -56,8 +65,8 @@
           </div>
         </div>
 
-        <!-- 消息列表 -->
-        <div v-else :class="['px-4 py-6 space-y-5', isMobile ? '' : 'max-w-4xl mx-auto']">
+        <!-- 消息列表：14px 留白节奏 -->
+        <div v-else class="msg-list">
           <ChatMessage
             v-for="msg in messages"
             :key="msg.id"
@@ -77,16 +86,17 @@
                   :details="msg.truncated ? '结果已达上限，建议缩小范围' : ''"
                 />
               </div>
-              <!-- 命中行预览 -->
-              <div v-if="msg.rows && msg.rows.length > 0" class="mt-3 space-y-1 max-h-48 overflow-y-auto rounded-lg bg-muted-bg p-2">
+              <!-- 命中行预览：深色代码块 -->
+              <div v-if="msg.rows && msg.rows.length > 0" class="code-block mt-3">
                 <div
                   v-for="(row, i) in msg.rows.slice(0, 10)"
                   :key="i"
-                  class="text-xs font-mono text-secondary px-2 py-1.5 rounded"
+                  class="code-line"
                 >
-                  {{ typeof row === 'string' ? row : row.line || row.content || JSON.stringify(row) }}
+                  <span class="ln">{{ i + 1 }}</span>
+                  <span class="lc">{{ typeof row === 'string' ? row : row.line || row.content || JSON.stringify(row) }}</span>
                 </div>
-                <p v-if="msg.rows.length > 10" class="text-xs text-muted mt-1 pl-2">
+                <p v-if="msg.rows.length > 10" class="code-more">
                   仅展示前 10 行，共 {{ msg.rows.length }} 行
                 </p>
               </div>
@@ -95,7 +105,7 @@
             <template #fallback>
               <button
                 v-if="msg.fallbackQuery"
-                class="mt-2 inline-flex items-center gap-1 text-sm text-brand-600 hover:text-brand-700 font-medium transition-colors"
+                class="fallback-btn"
                 @click="handleFallbackSearch(msg.fallbackQuery)"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -117,55 +127,55 @@
         </div>
 
         <!-- 根因分析三段式结果 -->
-        <div v-if="reasonResult" class="px-4 pb-6 max-w-4xl mx-auto">
-          <div class="rounded-2xl border border-[var(--border-light)] bg-[var(--bg-card)] p-5 shadow-sm">
-            <div class="flex items-center gap-2 mb-4">
-              <span class="text-sm font-semibold text-[var(--text-primary)]">根因分析结果</span>
+        <div v-if="reasonResult" class="reason-wrap">
+          <div class="reason-card">
+            <div class="reason-head">
+              <span class="rc-title">根因分析结果</span>
               <el-tag v-if="reasonResult.degraded" size="small" type="warning">降级模式</el-tag>
               <el-tag v-else size="small" type="success">{{ reasonResult.modelName || 'LLM' }}</el-tag>
-              <span class="text-xs text-muted ml-auto">共 {{ reasonResult.steps }} 步</span>
+              <span class="reason-steps num">共 {{ reasonResult.steps }} 步</span>
             </div>
 
             <!-- 假设 -->
             <div class="mb-4">
-              <h4 class="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wide mb-2">一、根因假设</h4>
-              <div v-for="h in (reasonResult.hypotheses || [])" :key="h.index" class="flex gap-2 mb-2">
-                <span class="flex-shrink-0 w-5 h-5 rounded-full bg-[var(--brand-100)] text-[var(--brand-700)] text-xs flex items-center justify-center font-medium">{{ h.index }}</span>
-                <div class="flex-1">
-                  <p class="text-sm text-[var(--text-primary)] leading-relaxed">{{ h.statement }}</p>
-                  <span class="text-xs text-muted">置信度 {{ (h.confidence * 100).toFixed(0) }}%</span>
+              <h4 class="sec-lab">一、根因假设</h4>
+              <div v-for="h in (reasonResult.hypotheses || [])" :key="h.index" class="hypo">
+                <span class="idx num">{{ h.index }}</span>
+                <div class="flex-1 min-w-0">
+                  <p class="st">{{ h.statement }}</p>
+                  <span class="cf num">置信度 {{ (h.confidence * 100).toFixed(0) }}%</span>
                 </div>
               </div>
             </div>
 
             <!-- 证据 -->
             <div v-if="(reasonResult.evidence || []).length > 0" class="mb-4">
-              <h4 class="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wide mb-2">二、验证证据</h4>
+              <h4 class="sec-lab">二、验证证据</h4>
               <div class="space-y-2 max-h-64 overflow-y-auto">
-                <div v-for="(e, i) in (reasonResult.evidence || [])" :key="i" class="rounded-lg bg-[var(--bg-card-muted)] p-3">
-                  <div class="flex items-center gap-2 mb-1">
-                    <code class="text-xs font-mono text-[var(--brand-700)]">{{ e.templateHash }}</code>
-                    <span class="text-xs text-muted">命中 {{ e.count }} 次</span>
-                    <span v-if="e.lineNo" class="text-xs text-muted">行号 {{ e.lineNo }}</span>
-                    <el-tag size="small" type="info" effect="plain">{{ e.source }}</el-tag>
+                <div v-for="(e, i) in (reasonResult.evidence || [])" :key="i" class="ev">
+                  <div class="ev-head">
+                    <code class="ev-hash mono">{{ e.templateHash }}</code>
+                    <span class="ev-meta num">命中 {{ e.count }} 次</span>
+                    <span v-if="e.lineNo" class="ev-meta num">行号 {{ e.lineNo }}</span>
+                    <el-tag size="small" type="info" effect="plain" class="ev-src">{{ e.source }}</el-tag>
                   </div>
-                  <p class="text-xs font-mono text-[var(--text-secondary)] break-all">{{ e.sampleLine }}</p>
+                  <p class="ev-line mono">{{ e.sampleLine }}</p>
                 </div>
               </div>
             </div>
 
             <!-- 结论 -->
             <div>
-              <h4 class="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wide mb-2">三、根因结论</h4>
-              <p class="text-sm text-[var(--text-primary)] leading-relaxed mb-2">{{ reasonResult.conclusion?.rootCause }}</p>
+              <h4 class="sec-lab">三、根因结论</h4>
+              <p class="st mb-2">{{ reasonResult.conclusion?.rootCause }}</p>
               <div v-if="(reasonResult.conclusion?.suggestions || []).length > 0" class="mt-3">
-                <p class="text-xs font-medium text-[var(--text-secondary)] mb-1">修复建议：</p>
-                <ul class="list-disc list-inside space-y-1">
-                  <li v-for="(s, i) in (reasonResult.conclusion?.suggestions || [])" :key="i" class="text-sm text-[var(--text-secondary)]">{{ s }}</li>
+                <p class="sugg-t">修复建议：</p>
+                <ul class="list-disc list-inside space-y-1 sugg">
+                  <li v-for="(s, i) in (reasonResult.conclusion?.suggestions || [])" :key="i">{{ s }}</li>
                 </ul>
               </div>
               <div class="mt-3 flex items-center gap-2">
-                <span class="text-xs text-muted">整体置信度:</span>
+                <span class="conf-lab">整体置信度:</span>
                 <el-progress :percentage="Math.round((reasonResult.conclusion?.confidence || 0) * 100)" :stroke-width="6" style="width: 160px" />
               </div>
             </div>
@@ -173,8 +183,8 @@
         </div>
 
         <!-- 加载指示器 -->
-        <div v-if="loading" class="px-4 pb-4 flex justify-start">
-          <div class="typing-indicator flex items-center gap-1.5 bg-card rounded-2xl rounded-bl-md px-4 py-3 shadow-card">
+        <div v-if="loading" class="typing-wrap">
+          <div class="typing-indicator flex items-center gap-1.5">
             <span class="dot dot-1" />
             <span class="dot dot-2" />
             <span class="dot dot-3" />
@@ -186,13 +196,13 @@
       <!-- 输入区 -->
       <div
         :class="[
-          'chat-input-area px-4 pt-2',
-          isMobile ? 'sticky bottom-16 pb-4' : 'pb-4'
+          'chat-input-area',
+          isMobile ? 'sticky bottom-16 pb-4' : ''
         ]"
       >
         <!-- 日志项选择器 -->
-        <div class="flex items-center gap-2 mb-2">
-          <span class="text-xs text-muted flex-shrink-0">日志项:</span>
+        <div class="wb-tools">
+          <span class="lab">日志项:</span>
           <el-select
             v-model="selectedItemId"
             placeholder="选择日志项（可选）"
@@ -210,31 +220,26 @@
           </el-select>
           <!-- 根因分析模式切换 -->
           <div class="flex items-center gap-1 ml-auto">
-            <span class="text-xs text-muted">模式:</span>
+            <span class="lab">模式:</span>
             <el-radio-group v-model="reasoningMode" size="small">
               <el-radio-button label="normal">普通对话</el-radio-button>
               <el-radio-button label="reason">根因分析</el-radio-button>
             </el-radio-group>
           </div>
         </div>
-        <div class="input-wrapper flex items-end gap-3 rounded-2xl p-3">
+        <div class="input-wrapper">
           <textarea
             ref="textareaRef"
             v-model="inputText"
             :rows="textareaRows"
             placeholder="输入检索问题，Enter 发送，Shift+Enter 换行"
-            class="flex-1 resize-none bg-transparent border-none outline-none text-sm leading-relaxed py-1 placeholder:text-gray-400"
+            class="chat-textarea"
             data-testid="conversation-input"
             @input="autoResize"
             @keydown="handleKeyDown"
           />
           <button
-            :class="[
-              'flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-full transition-colors',
-              inputText.trim() && !loading
-                ? 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm'
-                : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-            ]"
+            class="send-btn"
             :disabled="!inputText.trim() || loading"
             data-testid="conversation-send"
             @click="handleSend"
@@ -422,8 +427,14 @@ function addAssistantMessage(data) {
     timeRangeDetail: data.timeRangeDetail || '', explanation: data.explanation || null,
   }
   messages.value.push(msg)
-  // 持久化到会话
-  persistMessage('assistant', summary)
+  // 持久化到会话（携带结构化 meta，切换会话后可恢复表格/解释卡）
+  persistMessage('assistant', summary, {
+    resultTotal: msg.resultTotal,
+    rows: msg.rows,
+    truncated: msg.truncated,
+    timeRangeDetail: msg.timeRangeDetail,
+    explanation: msg.explanation,
+  })
   return msg
 }
 
@@ -440,10 +451,12 @@ function addErrorMessage(text, fallbackQuery) {
 }
 
 // persistMessage 将消息追加到当前会话（如果有的话）。
-async function persistMessage(role, content) {
+// meta 为前端展示恢复用的结构化负载（JSON object），以字符串形式存储。
+async function persistMessage(role, content, meta) {
   if (!currentConvId.value) return
   try {
-    await appendConversationMessage(currentConvId.value, role, content)
+    const extra = meta ? { meta: JSON.stringify(meta) } : {}
+    await appendConversationMessage(currentConvId.value, role, content, extra)
   } catch {
     // 静默失败：会话持久化失败不影响用户体验
   }
@@ -455,7 +468,8 @@ async function executeSearch(queryText) {
   try {
     // Step 1: NL2DSL 解析（后端服务，替换硬编码正则）
     try {
-      const nlRes = await nl2dslParse(queryText)
+      // 传入 convId，启用后端多轮指代消解（V2.3-05）
+      const nlRes = await nl2dslParse(queryText, currentConvId.value)
       const nlPayload = nlRes.data || {}
       if (nlPayload.code === 0 && nlPayload.data) {
         params = nlPayload.data
@@ -611,10 +625,25 @@ async function switchConversation(convId) {
           content: m.content || '',
           timestamp: m.createdTime || '',
         }
-        if (m.role === 'assistant' && m.content) {
-          // 尝试从内容中解析结构化数据
-          msg.resultTotal = m.tokenCount || 0
-          msg.explanation = null
+        if (m.role === 'assistant') {
+          // 优先用持久化的结构化 meta 恢复表格/解释卡；旧消息无 meta 时退化为纯文本。
+          let meta = null
+          try {
+            meta = m.meta ? JSON.parse(m.meta) : null
+          } catch {
+            meta = null
+          }
+          if (meta && (Array.isArray(meta.rows) || meta.explanation)) {
+            msg.type = 'chart'
+            msg.resultTotal = meta.resultTotal || 0
+            msg.rows = Array.isArray(meta.rows) ? meta.rows : []
+            msg.truncated = !!meta.truncated
+            msg.timeRangeDetail = meta.timeRangeDetail || ''
+            msg.explanation = meta.explanation || null
+          } else {
+            msg.resultTotal = 0
+            msg.explanation = null
+          }
         }
         messages.value.push(msg)
       }
@@ -677,8 +706,13 @@ defineExpose({ messages, inputText, parseNaturalLanguage, handleSend, reasoningM
 <style scoped>
 /* ===== 布局 ===== */
 .chat-layout {
-  height: calc(100vh - var(--header-height) - 40px);
-  min-height: 500px;
+  display: flex;
+  height: calc(100vh - var(--header-height) - 96px);
+  min-height: 480px;
+}
+.chat-main {
+  min-height: 0;
+  background: var(--bg-main);
 }
 .chat-scroll {
   scroll-behavior: smooth;
@@ -690,32 +724,42 @@ defineExpose({ messages, inputText, parseNaturalLanguage, handleSend, reasoningM
 /* ===== 会话侧边栏 ===== */
 .conversation-sidebar {
   width: 240px;
-  border-right: 1px solid var(--border-light);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  background: var(--bg-card-muted);
+  background: var(--bg-aside);
 }
 .sidebar-header {
   padding: 12px;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--line-2);
 }
 .sidebar-list {
   flex: 1;
   padding: 8px;
 }
 .conversation-item {
+  position: relative;
   padding: 10px 12px;
   margin-bottom: 4px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background var(--transition-fast);
 }
 .conversation-item:hover {
-  background: var(--bg-card-hover);
+  background: var(--bg-aside-hover);
 }
 .conversation-item.active {
-  background: var(--brand-50);
-  border: 1px solid var(--brand-200);
+  background: var(--bg-aside-active);
+}
+.conversation-item.active::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-500);
 }
 .conv-title {
   font-size: 13px;
@@ -726,6 +770,10 @@ defineExpose({ messages, inputText, parseNaturalLanguage, handleSend, reasoningM
   white-space: nowrap;
   margin-bottom: 4px;
 }
+.conversation-item.active .conv-title {
+  color: var(--text-aside-active);
+  font-weight: 650;
+}
 .conv-meta {
   display: flex;
   align-items: center;
@@ -734,37 +782,75 @@ defineExpose({ messages, inputText, parseNaturalLanguage, handleSend, reasoningM
   color: var(--text-muted);
 }
 
+/* ===== 顶部说明 ===== */
+.wb-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 14px 18px 10px;
+}
+.wb-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+}
+.wb-head-t {
+  min-width: 0;
+}
+.wb-head-t h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+  letter-spacing: -0.1px;
+}
+.wb-head-t .sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wb-head-r {
+  margin-left: auto;
+  flex: none;
+}
+
 /* ===== 欢迎界面 ===== */
 .welcome-screen {
-  padding: 0 20px;
+  padding: 6px 20px 20px;
 }
-.welcome-icon {
-  width: 64px;
-  height: 64px;
-  background: linear-gradient(135deg, var(--brand-500), var(--brand-700));
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
+.welcome-content {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 12px 0 0;
 }
 .welcome-title {
   font-size: 22px;
   font-weight: 700;
-  color: var(--text-primary);
+  letter-spacing: -0.2px;
+  color: var(--ink);
   margin: 0;
 }
 .welcome-desc {
   font-size: 14px;
-  color: var(--text-secondary);
+  color: var(--muted);
   margin: 0;
 }
 .welcome-examples {
   max-width: 500px;
+  margin-left: auto;
+  margin-right: auto;
 }
 .example-tag {
   display: inline-block;
   padding: 6px 14px;
   font-size: 13px;
-  color: var(--text-secondary);
-  background: var(--bg-card-muted);
-  border: 1px solid var(--border-light);
+  color: var(--ink-3);
+  background: #fff;
+  border: 1px solid var(--line);
   border-radius: var(--radius-full);
   transition: all var(--transition-fast);
 }
@@ -774,27 +860,224 @@ defineExpose({ messages, inputText, parseNaturalLanguage, handleSend, reasoningM
   color: var(--brand-700);
 }
 
-/* ===== 消息列表 ===== */
-.bg-muted-bg {
+/* ===== 消息列表：14px 节奏 ===== */
+.msg-list {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 4px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ===== 日志片段：深色代码块 ===== */
+.code-block {
+  max-height: 224px;
+  overflow-y: auto;
+  padding: 8px 0;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+}
+.code-line {
+  display: flex;
+  gap: 10px;
+  padding: 2px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: #E4E7EC;
+}
+.code-line .ln {
+  flex: none;
+  width: 22px;
+  text-align: right;
+  color: var(--faint);
+  user-select: none;
+}
+.code-line .lc {
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.code-more {
+  margin: 0;
+  padding: 6px 12px 2px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+/* ===== 回退关键词 ===== */
+.fallback-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--text-link);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+.fallback-btn:hover {
+  color: var(--brand-700);
+}
+
+/* ===== 根因分析 ===== */
+.reason-wrap {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 0 14px 14px;
+}
+.reason-card {
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+.reason-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.reason-head .rc-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+  letter-spacing: -0.1px;
+}
+.reason-steps {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.sec-lab {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+.hypo {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.hypo:last-child {
+  margin-bottom: 0;
+}
+.hypo .idx {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.hypo .st,
+.reason-card .st {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.hypo .cf {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.mb-4 {
+  margin-bottom: 14px;
+}
+.ev {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
   background: var(--bg-card-muted);
+}
+.ev:last-child {
+  margin-bottom: 0;
+}
+.ev-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.ev-hash {
+  font-size: 11.5px;
+  color: var(--brand-700);
+}
+.ev-meta {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.ev-src {
+  margin-left: auto;
+}
+.ev-line {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  word-break: break-all;
+}
+.sugg-t {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-3);
+}
+.sugg li {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.mt-3 {
+  margin-top: 10px;
+}
+.conf-lab {
+  font-size: 12px;
+  color: var(--faint);
 }
 
 /* ===== 打字指示器 ===== */
+.typing-wrap {
+  display: flex;
+  justify-content: flex-start;
+  padding: 0 14px 12px;
+}
 .typing-indicator {
-  border: 1px solid var(--border-light);
+  background: var(--brand-50);
+  border-radius: 10px;
+  padding: 10px 14px;
 }
 .dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--text-muted);
+  background: var(--brand-400);
 }
 .dot-1 { animation: bounce 1.2s infinite 0s; }
 .dot-2 { animation: bounce 1.2s infinite 0.2s; }
 .dot-3 { animation: bounce 1.2s infinite 0.4s; }
 .typing-text {
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 @keyframes bounce {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
@@ -803,15 +1086,72 @@ defineExpose({ messages, inputText, parseNaturalLanguage, handleSend, reasoningM
 
 /* ===== 输入区 ===== */
 .chat-input-area {
-  background: transparent;
+  flex: none;
+  padding: 8px 14px 14px;
+}
+.wb-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.wb-tools .lab {
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
 }
 .input-wrapper {
-  background: var(--bg-card);
-  border: 1px solid var(--border-light);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 .input-wrapper:focus-within {
-  border-color: var(--brand-400);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgba(232, 69, 44, 0.12);
+}
+.chat-textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 6px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.chat-textarea::placeholder {
+  color: var(--faint);
+}
+.send-btn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--brand-600);
+  color: #fff;
+  cursor: pointer;
+  transition: background var(--transition-fast), opacity var(--transition-fast);
+}
+.send-btn:hover:not(:disabled) {
+  background: var(--brand-700);
+}
+.send-btn:disabled {
+  background: var(--line-2);
+  color: var(--faint);
+  cursor: not-allowed;
 }
 </style>

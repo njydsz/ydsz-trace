@@ -84,7 +84,7 @@ http.interceptors.response.use(
         window.location.href = '/login'
       }
     } else if (status === 403) {
-      const msg = error.response?.data?.msg || '没有权限执行该操作'
+      const msg = error.response?.data?.message || error.response?.data?.msg || '没有权限执行该操作'
       ElMessage.error(msg.includes('CSRF') ? '安全校验失败：请通过控制台发起操作' : msg)
     } else if (status && status >= 500) {
       ElMessage.error('服务端异常，请稍后重试')

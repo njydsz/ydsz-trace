@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"ydsz-trace/logs/models"
@@ -279,5 +280,167 @@ func TestWriteSegment_Idempotent(t *testing.T) {
 	}
 	if len(segs) != 1 {
 		t.Errorf("expected exactly 1 segment after idempotent write, got %d", len(segs))
+	}
+}
+
+// TestEncodeDecodeSegmentColumns_RoundTrip 验证列式编解码互逆。
+func TestEncodeDecodeSegmentColumns_RoundTrip(t *testing.T) {
+	timestamps := []string{"2026-12-21 10:00:00", "2026-12-21 10:00:01", "2026-12-21 10:00:02"}
+	levels := []string{"INFO", "ERROR", "WARN"}
+	messages := []string{
+		"order created id=1001",
+		"db connect failed: timeout",
+		"retry scheduled in 2s",
+	}
+
+	payload := EncodeSegmentColumns(timestamps, levels, messages)
+	if len(payload) == 0 {
+		t.Fatal("EncodeSegmentColumns returned empty payload")
+	}
+
+	gotTs, gotLv, gotMsg, err := DecodeSegmentColumns(payload)
+	if err != nil {
+		t.Fatalf("DecodeSegmentColumns failed: %v", err)
+	}
+	if len(gotTs) != len(timestamps) || len(gotLv) != len(levels) || len(gotMsg) != len(messages) {
+		t.Fatalf("decoded length mismatch: ts=%d lv=%d msg=%d", len(gotTs), len(gotLv), len(gotMsg))
+	}
+	for i := range messages {
+		if gotTs[i] != timestamps[i] || gotLv[i] != levels[i] || gotMsg[i] != messages[i] {
+			t.Errorf("row %d mismatch: got (%q,%q,%q)", i, gotTs[i], gotLv[i], gotMsg[i])
+		}
+	}
+
+	// 空载荷应返回 nil, nil, nil, nil
+	ts, lv, msg, err := DecodeSegmentColumns(nil)
+	if err != nil || ts != nil || lv != nil || msg != nil {
+		t.Errorf("empty payload: got ts=%v lv=%v msg=%v err=%v", ts, lv, msg, err)
+	}
+
+	// 非法 magic / 版本应报错
+	if _, _, _, err := DecodeSegmentColumns([]byte("XXXX\x01\x00\x00\x00\x00")); err == nil {
+		t.Error("expected error for invalid magic")
+	}
+	badVersion := append([]byte{}, payload...)
+	badVersion[4] = 99
+	if _, _, _, err := DecodeSegmentColumns(badVersion); err == nil {
+		t.Error("expected error for unsupported version")
+	}
+}
+
+// TestWriteSegment_MultiTemplateSameHour 验证唯一键包含 template_id 后，
+// 同小时不同模板的段互不覆盖（旧唯一键的回归测试）。
+func TestWriteSegment_MultiTemplateSameHour(t *testing.T) {
+	writer, reader := setupTestStorage(t)
+	ctx := context.Background()
+
+	payloadA := EncodeSegmentColumns(
+		[]string{"2026-12-21 10:00:00"},
+		[]string{"INFO"},
+		[]string{"template A line"},
+	)
+	payloadB := EncodeSegmentColumns(
+		[]string{"2026-12-21 10:00:05"},
+		[]string{"ERROR"},
+		[]string{"template B line"},
+	)
+
+	segs := []*models.TLogSegment{
+		{ItemId: 4001, ClientId: 7, SegDate: "20261221", SegHour: "10", TemplateId: "hashA", LineCount: 1, Compressed: payloadA},
+		{ItemId: 4001, ClientId: 7, SegDate: "20261221", SegHour: "10", TemplateId: "hashB", LineCount: 1, ErrorCount: 1, Compressed: payloadB},
+	}
+	for _, seg := range segs {
+		if err := writer.WriteSegment(ctx, seg); err != nil {
+			t.Fatalf("WriteSegment failed: %v", err)
+		}
+	}
+
+	list, err := reader.QuerySegments(ctx, 4001, "20261221", "10", "10")
+	if err != nil {
+		t.Fatalf("QuerySegments failed: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("expected 2 segments for same hour (different templates), got %d", len(list))
+	}
+
+	gotA, err := reader.ReadSegmentByTemplate(ctx, 4001, "20261221", "10", "hashA")
+	if err != nil {
+		t.Fatalf("ReadSegmentByTemplate(hashA) failed: %v", err)
+	}
+	_, _, msgs, err := DecodeSegmentColumns(gotA.Compressed)
+	if err != nil || len(msgs) != 1 || msgs[0] != "template A line" {
+		t.Errorf("hashA payload mismatch: %v errs=%v", msgs, err)
+	}
+
+	gotB, err := reader.ReadSegmentByTemplate(ctx, 4001, "20261221", "10", "hashB")
+	if err != nil {
+		t.Fatalf("ReadSegmentByTemplate(hashB) failed: %v", err)
+	}
+	if gotB.ErrorCount != 1 {
+		t.Errorf("hashB error count: got %d, want 1", gotB.ErrorCount)
+	}
+}
+
+// TestTryMigrateSegmentUniqueKey_FromOldSchema 验证旧唯一键库可升级且不丢数据。
+func TestTryMigrateSegmentUniqueKey_FromOldSchema(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "migrate_segment.db")
+
+	if err := models.InitDB(&models.SQLiteConfig{FilePath: dbPath}); err != nil {
+		t.Fatalf("初始化测试数据库失败: %v", err)
+	}
+	db := models.DB
+	defer func() {
+		_ = db.Close()
+		models.DB = nil
+	}()
+
+	// 构造旧结构：唯一键不含 template_id。
+	oldSchema := `CREATE TABLE t_log_segment (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		item_id INTEGER NOT NULL,
+		client_id INTEGER NOT NULL,
+		seg_date TEXT NOT NULL,
+		seg_hour TEXT NOT NULL,
+		template_id TEXT DEFAULT '',
+		line_count INTEGER DEFAULT 0,
+		error_count INTEGER DEFAULT 0,
+		warn_count INTEGER DEFAULT 0,
+		first_ts TEXT,
+		last_ts TEXT,
+		compressed BLOB,
+		created_time TEXT DEFAULT (datetime('now','localtime')),
+		UNIQUE(item_id, client_id, seg_date, seg_hour)
+	)`
+	if _, err := db.Exec(`DROP TABLE IF EXISTS t_log_segment`); err != nil {
+		t.Fatalf("drop table failed: %v", err)
+	}
+	if _, err := db.Exec(oldSchema); err != nil {
+		t.Fatalf("create old schema failed: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO t_log_segment
+		(item_id, client_id, seg_date, seg_hour, template_id, line_count, compressed)
+		VALUES (1, 2, '20261221', '10', 'hashX', 5, X'00')`); err != nil {
+		t.Fatalf("insert legacy row failed: %v", err)
+	}
+
+	if err := models.TryMigrateSegmentUniqueKey(); err != nil {
+		t.Fatalf("migration failed: %v", err)
+	}
+
+	var ddl string
+	if err := db.Get(&ddl, "SELECT sql FROM sqlite_master WHERE type='table' AND name='t_log_segment'"); err != nil {
+		t.Fatalf("read migrated ddl failed: %v", err)
+	}
+	if !strings.Contains(ddl, "seg_hour, template_id)") {
+		t.Errorf("unique key not upgraded, ddl=%s", ddl)
+	}
+
+	var count int
+	if err := db.Get(&count, "SELECT COUNT(*) FROM t_log_segment WHERE template_id='hashX' AND line_count=5"); err != nil {
+		t.Fatalf("count migrated rows failed: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("legacy row lost during migration: count=%d", count)
 	}
 }
