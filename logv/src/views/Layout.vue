@@ -28,8 +28,19 @@
       <nav class="aside-nav flex-1 overflow-y-auto">
         <!-- 日志分析 -->
         <div class="nav-group">
-          <div class="nav-group-title">日志分析</div>
+          <button
+            type="button"
+            class="nav-group-title"
+            :class="{ collapsed: !isGroupExpanded('日志分析') }"
+            :aria-expanded="isGroupExpanded('日志分析')"
+            :title="isGroupExpanded('日志分析') ? '点击收起' : '点击展开'"
+            @click="toggleGroup('日志分析')"
+          >
+            <span>日志分析</span>
+            <el-icon class="chev"><ArrowDown /></el-icon>
+          </button>
           <el-menu
+            v-show="isGroupExpanded('日志分析')"
             :default-active="activeMenu"
             background-color="transparent"
             text-color="var(--text-aside)"
@@ -57,8 +68,19 @@
 
         <!-- 监控运维 -->
         <div class="nav-group">
-          <div class="nav-group-title">监控运维</div>
+          <button
+            type="button"
+            class="nav-group-title"
+            :class="{ collapsed: !isGroupExpanded('监控运维') }"
+            :aria-expanded="isGroupExpanded('监控运维')"
+            :title="isGroupExpanded('监控运维') ? '点击收起' : '点击展开'"
+            @click="toggleGroup('监控运维')"
+          >
+            <span>监控运维</span>
+            <el-icon class="chev"><ArrowDown /></el-icon>
+          </button>
           <el-menu
+            v-show="isGroupExpanded('监控运维')"
             :default-active="activeMenu"
             background-color="transparent"
             text-color="var(--text-aside)"
@@ -78,8 +100,19 @@
 
         <!-- 系统配置 -->
         <div class="nav-group">
-          <div class="nav-group-title">系统配置</div>
+          <button
+            type="button"
+            class="nav-group-title"
+            :class="{ collapsed: !isGroupExpanded('系统配置') }"
+            :aria-expanded="isGroupExpanded('系统配置')"
+            :title="isGroupExpanded('系统配置') ? '点击收起' : '点击展开'"
+            @click="toggleGroup('系统配置')"
+          >
+            <span>系统配置</span>
+            <el-icon class="chev"><ArrowDown /></el-icon>
+          </button>
           <el-menu
+            v-show="isGroupExpanded('系统配置')"
             :default-active="activeMenu"
             background-color="transparent"
             text-color="var(--text-aside)"
@@ -103,8 +136,19 @@
 
         <!-- 关于我们 -->
         <div class="nav-group">
-          <div class="nav-group-title">关于我们</div>
+          <button
+            type="button"
+            class="nav-group-title"
+            :class="{ collapsed: !isGroupExpanded('关于我们') }"
+            :aria-expanded="isGroupExpanded('关于我们')"
+            :title="isGroupExpanded('关于我们') ? '点击收起' : '点击展开'"
+            @click="toggleGroup('关于我们')"
+          >
+            <span>关于我们</span>
+            <el-icon class="chev"><ArrowDown /></el-icon>
+          </button>
           <el-menu
+            v-show="isGroupExpanded('关于我们')"
             :default-active="activeMenu"
             background-color="transparent"
             text-color="var(--text-aside)"
@@ -130,6 +174,11 @@
           <div class="av-name text-ellipsis">{{ auth.state.username }}</div>
           <div class="av-role">管理员</div>
         </div>
+        <el-tooltip content="退出登录" placement="top" :show-after="300">
+          <button type="button" class="foot-icon-btn" title="退出登录" aria-label="退出登录" @click="onLogout">
+            <el-icon :size="16"><SwitchButton /></el-icon>
+          </button>
+        </el-tooltip>
       </div>
     </el-aside>
 
@@ -152,17 +201,19 @@
             <el-breadcrumb-item :to="breadcrumbHome.to">{{ breadcrumbHome.label }}</el-breadcrumb-item>
             <el-breadcrumb-item v-if="currentTitle !== breadcrumbHome.label">{{ currentTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
+          <!-- 常驻全局搜索框：直接输入/回车即开全局搜索（对齐 receipt 顶栏体验） -->
+          <div class="top-search" @click="searchInputRef && searchInputRef.focus()">
+            <el-icon :size="15"><Search /></el-icon>
+            <input
+              ref="searchInputRef"
+              placeholder="搜索日志 / 单号 / 节点"
+              aria-label="全局搜索"
+              @keyup.enter="openGlobalSearch"
+            />
+            <span class="kbd">Ctrl K</span>
+          </div>
         </div>
         <div class="header-right flex items-center gap-3">
-          <el-button
-            circle
-            text
-            :icon="Search"
-            class="header-icon-btn"
-            title="全局搜索 (Ctrl+K)"
-            @click="openGlobalSearch"
-          />
-          <el-divider direction="vertical" class="header-divider" />
           <el-dropdown trigger="click" @command="onUserCommand" class="user-dropdown">
             <div class="user-info flex items-center gap-2">
               <el-avatar :size="32" class="user-avatar">
@@ -310,6 +361,21 @@ const sidebarWidth = 228
 const isMobileView = ref(false)
 const sidebarOpen = ref(false)
 
+// 导航分组折叠：默认全展开（菜单项少，一屏可览）；点击分组标题收起/展开。
+const expandedGroups = ref(new Set(['日志分析', '监控运维', '系统配置', '关于我们']))
+function isGroupExpanded(title) {
+  return expandedGroups.value.has(title)
+}
+function toggleGroup(title) {
+  const next = new Set(expandedGroups.value)
+  if (next.has(title)) next.delete(title)
+  else next.add(title)
+  expandedGroups.value = next
+}
+
+// 顶栏常驻搜索框：直接输入/回车即开全局搜索（对齐 receipt 顶栏体验）。
+const searchInputRef = ref(null)
+
 function checkMobile() {
   isMobileView.value = window.innerWidth < 768
   if (!isMobileView.value) sidebarOpen.value = false
@@ -430,6 +496,7 @@ async function onLogout() {
   overflow: hidden;
   border-right: 1px solid var(--border-light);
   padding: 18px 14px 14px;
+  user-select: none;
 }
 
 /* 品牌区 */
@@ -467,12 +534,39 @@ async function onLogout() {
 .nav-group {
   margin-bottom: 4px;
 }
+/* 分组标题：可点击折叠（对齐 receipt），chevron 旋转反馈 */
 .nav-group-title {
-  padding: 12px 10px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  margin: 10px 0 2px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-family: inherit;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--faint);
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.nav-group-title:hover {
+  color: var(--ink-3);
+  background: var(--bg-aside-hover);
+}
+.nav-group-title .chev {
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition: transform var(--transition-fast);
+}
+.nav-group-title.collapsed .chev {
+  transform: rotate(-90deg);
 }
 
 /* 导航图标 */
@@ -504,6 +598,27 @@ async function onLogout() {
   color: var(--faint);
   line-height: 1.35;
 }
+/* 底部退出图标钮（对齐 receipt sidebar-foot） */
+.foot-icon-btn {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid #eef0f4;
+  background: #fff;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+.foot-icon-btn:hover {
+  background: var(--gray-50);
+  color: var(--brand-600);
+  border-color: var(--brand-200);
+}
 
 /* ===== Header ===== */
 .header-custom {
@@ -529,17 +644,67 @@ async function onLogout() {
 }
 
 .header-icon-btn {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: var(--radius-sm) !important;
+  border: 1px solid #eef0f4 !important;
+  background: #fff !important;
+  color: var(--ink-3) !important;
   font-size: 16px;
-  color: var(--text-secondary) !important;
 }
 .header-icon-btn:hover {
   color: var(--brand-600) !important;
-  background: var(--brand-50) !important;
+  background: var(--gray-50) !important;
+  border-color: var(--brand-200) !important;
 }
-.header-divider {
-  height: 20px;
-  margin: 0 4px !important;
-  border-color: var(--border-light) !important;
+
+/* 顶栏常驻搜索框（对齐 receipt .search） */
+.top-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 300px;
+  max-width: 32vw;
+  height: 36px;
+  margin-left: 4px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: #f7f8fa;
+  border: 1px solid #eef0f4;
+  color: var(--faint);
+  font-size: 13px;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.top-search:focus-within {
+  background: #fff;
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgba(232, 69, 44, 0.12);
+}
+.top-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+  height: 100%;
+  padding: 0;
+}
+.top-search input::placeholder {
+  color: var(--faint);
+}
+.top-search .kbd {
+  flex: none;
+  font-size: 11px;
+  color: var(--faint);
+  background: #fff;
+  border: 1px solid var(--border-light);
+  border-radius: 5px;
+  padding: 0 6px;
+  line-height: 18px;
+  font-family: var(--mono);
+  white-space: nowrap;
 }
 
 /* 用户信息 / 下拉 */
@@ -556,10 +721,10 @@ async function onLogout() {
   background: var(--bg-card-muted);
 }
 .user-avatar {
-  background: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-700) 100%);
-  color: white;
+  background: var(--brand-50);
+  color: var(--brand-600);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
 }
 .user-name {
   color: var(--text-primary);

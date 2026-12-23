@@ -90,6 +90,8 @@ CSS 变量定义于 `style.css :root`；Tailwind 侧 `brand-{50..900}` 与之一
 | 阴影 | card `0 1px 2px rgba(16,24,40,.03)`；card-hover `0 4px 12px rgba(16,24,40,.07)`；pop `0 24px 48px rgba(16,24,40,.22)` |
 | 动效 | `--ease: cubic-bezier(.16,1,.3,1)`；fast 150ms、normal 240ms；`prefers-reduced-motion` 下归零 |
 
+全局基础：`::selection` = `--brand-100` 底 + `--ink` 字；`:focus-visible` = 2px `--brand-500` 描边 offset 2；滚动条 10px（content-box 留白手法，thumb `--gray-300`→hover `--gray-400`）；原生 `date/time/datetime-local/checkbox/radio` 的 `accent-color` = `--brand-500`。
+
 ## 5. 应用外壳（`.layout-root`）
 
 ### 5.1 结构
@@ -100,11 +102,11 @@ CSS 变量定义于 `style.css :root`；Tailwind 侧 `brand-{50..900}` 与之一
 │   ├── .brand           Logo 38px（暖红渐变 140°）+ 名称 15/700 + 副标题 11.5 faint
 │   ├── .aside-nav       分组导航
 │   │   └── .nav-group × 4（日志分析 / 监控运维 / 系统配置 / 关于我们）
-│   └── .sidebar-foot     底部账号：头像 34 + 姓名 13/600 + 角色 11.5 faint
+│   └── .sidebar-foot     底部账号：头像 34（brand-50 底）+ 姓名 + 角色 + 退出图标钮
 └── 右侧容器
     ├── .header-custom  58px  白底 + 下描边
-    │   ├── 左：面包屑（组名 / 当前页，末级 600）
-    │   └── 右：全局搜索按钮 · 分隔线 · 账号下拉（修改密码 / 退出登录）
+    │   ├── 左：面包屑（组名 / 当前页，末级 600）+ 常驻搜索框 .top-search（Ctrl K）
+    │   └── 右：账号下拉（修改密码 / 退出登录）
     └── .main-custom   底色 --bg，padding 20/26/36
         └── .main-inner  max-width 1480
 ```
@@ -113,12 +115,14 @@ CSS 变量定义于 `style.css :root`；Tailwind 侧 `brand-{50..900}` 与之一
 
 - 菜单项：高 38px、10px 圆角、左右外边距 8px；默认 `--ink-3`；hover `--bg-aside-hover(#F7F8FA)`。
 - 选中：`--brand-50` 底 + `--brand-600` 字（650）+ 左侧 3px `--brand-500` 指示条。
-- 分组标题：11px / 600 / `letter-spacing .08em` / `--faint`，上间距 12px。
+- **分组标题可点击折叠**（对齐 receipt）：默认全展开；高 30px、11px/600/`.08em`/faint，右侧 chevron 收起时旋转 -90°，hover `--bg-aside-hover` + 文字转 `--ink-3`；`aria-expanded` 同步。
+- 侧栏 `user-select: none`。
 
 ### 5.3 顶栏
 
-- 全局搜索图标按钮：hover `--brand-50` 底 + `--brand-600` 图标；快捷键 Ctrl/⌘+K（见 viewport 文档）。
-- 账号下拉：hover `--bg-card-muted`；菜单项 hover `--brand-50` 底 + `--brand-600` 字。
+- **常驻全局搜索框** `.top-search`（对齐 receipt）：宽 300（max 32vw）、高 36、10px 圆角、底 `#F7F8FA` + 1px `#EEF0F4` 描边；左放大镜、右 `Ctrl K` kbd 胶囊；`:focus-within` 白底 + `--brand-500` 描边 + 3px 光晕；点击任意处聚焦，回车打开全局搜索。
+- 图标按钮 `.header-icon-btn`：36×36、10px 圆角、1px `#EEF0F4` 描边、白底、`--ink-3`；hover `--gray-50` 底 + `--brand-600` 字 + `--brand-200` 描边。
+- 账号下拉：头像 32（`--brand-50` 底 + `--brand-600` 字）；菜单项 hover `--brand-50` 底 + `--brand-600` 字。
 
 ## 6. 基础组件规格
 

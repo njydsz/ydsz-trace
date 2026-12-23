@@ -171,6 +171,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* ---- 文本选区 / 焦点框（对外壳与全页面统一） ---- */
+::selection {
+  background: var(--brand-100);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
 /* ============================================================
    Element Plus 主题对齐
    ============================================================ */
@@ -356,20 +367,33 @@ body {
   background: var(--brand-500);
 }
 
-/* ---- 滚动条 ---- */
+/* ---- 滚动条（content-box 手法：细轨道留白、悬浮加深） ---- */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--gray-300);
-  border-radius: var(--radius-full);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--gray-400);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* 原生日期/时间/复选等控件的强调色跟随主色 */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--brand-500);
 }
 
 /* ---- 分页器 ---- */
